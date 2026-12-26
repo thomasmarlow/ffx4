@@ -309,6 +309,22 @@ function tick(now) {
   frame.wheelRad = i.wheelRad; frame.cam = input.state === 'menu' ? 'menu' : CAMS[camIdx]; frame.fov = input.settings.fov || 62;
   R.frame(dt, frame);
 }
+// La Mac no cuenta el volante como actividad y se duerme en plena carrera: mantener la pantalla despierta.
+{
+  let traba = null;
+  const despierta = async () => {
+    if (!navigator.wakeLock || document.visibilityState !== 'visible' || traba) return;
+    try {
+      traba = await navigator.wakeLock.request('screen');
+      traba.addEventListener('release', () => { traba = null; });
+    } catch (e) { traba = null; }
+  };
+  despierta();
+  document.addEventListener('visibilitychange', despierta);
+  addEventListener('keydown', despierta);
+  setInterval(despierta, 5000);
+}
+
 // Aviso de versión nueva: novedades.json cambia cada vez que hay cambios listos; el cartel queda hasta recargar.
 if (location.protocol === 'http:') {
   let verCargada = null;
