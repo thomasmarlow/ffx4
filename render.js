@@ -45,6 +45,7 @@
   const COMMON = /* glsl */`
     uniform vec3 uGlow;      // color del resplandor del horizonte
     uniform float uView;     // distancia de niebla
+    uniform float uWet, uOsc, uFino;      // perillas de escena de cada filtro (LENTES.scene), las tres 0 en lo normal: piso espejado, ambiente apagado, líneas más finas
     float sq(float x) { return x * x; }   // pow() con base negativa da NaN, y el bloom lo desparrama
     vec3 ngSky(vec3 d) {
       float y = abs(d.y);
@@ -53,7 +54,7 @@
       float dn = smoothstep(0.02, -0.12, d.y);       // debajo del horizonte cae antes: arriba y abajo se distinguen
       vec3 c = mix(vec3(0.0050, 0.0041, 0.0098), vec3(0.0010, 0.0008, 0.0024), smoothstep(0.0, 0.60, y));
       c += uGlow * a * (0.125 * exp(-y * 26.0) + 0.055 * exp(-y * mix(5.5, 12.0, dn)));
-      return c * mix(1.0, 0.72, dn);
+      return c * mix(1.0, 0.72, dn) * (1.0 - uOsc);
     }
     float ngFog(float dist) {
       float q = dist / uView;
@@ -67,7 +68,7 @@
     }
     // línea aislada: distancia al centro, semiancho, ventana
     float ngLine(float d, float hw, float w) {
-      w = max(w, 1e-5);
+      w = max(w, 1e-5); hw *= 1.0 - uFino;
       return clamp((min(d + 0.5 * w, hw) - max(d - 0.5 * w, -hw)) / w, 0.0, 1.0);
     }
     float ngDither(vec2 p) { return (fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.0009; }
@@ -1245,13 +1246,14 @@
   // Óptica digital impecable: nada de mugre, rayones ni ruido, y nada que parpadee.
   // =====================================================================
   // En familias: nitidez, transmisión, cámara a bordo, fósforo, y el resto. Los id no se tocan: están guardados en los ajustes
-  NG.FILTERS = [['limpio', 'Clean'], ['filo', 'Razor'], ['amplio', 'Wide'],
+  NG.FILTERS = [['limpio', 'Clean'], ['filo', 'Razor'], ['obsidiana', 'Obsidian'], ['espejo', 'Black Mirror'], ['apagon', 'Blackout'], ['filamento', 'Filament'], ['laca', 'Lacquer'], ['profundo', 'Deep Field'],
+    ['amplio', 'Wide'], ['ancho', 'Wide Obsidian'], ['catedral', 'Cathedral'], ['vectorial', 'Vector'], ['vectespejo', 'Vector Mirror'], ['trazo', 'Hairline'],
     ['retro', 'Broadcast \'89'], ['betacam', 'Betacam'], ['kinescopio', 'Kinescope'],
     ['senal', 'Weak Signal'], ['fantasma', 'Ghosting'], ['deriva', 'Horizontal Hold'], ['lateral', 'Corner Loss'], ['encendido', 'Ignition Noise'],
     ['microondas', 'Microwave Link'], ['visual', 'Line of Sight'], ['bloques', 'Digital Link'], ['helicoptero', 'Helicopter Relay'], ['malenlace', 'Weak Link'],
-    ['pez', 'Fisheye'], ['mirilla', 'Keyhole'], ['cabeza', 'Head Cam'], ['pezdebil', 'Fisheye Weak'], ['pezenlace', 'Fisheye Link'], ['limite', 'Last Signal'],
+    ['pez', 'Fisheye'], ['pezespejo', 'Fisheye Mirror'], ['mirilla', 'Keyhole'], ['cabeza', 'Head Cam'], ['pezdebil', 'Fisheye Weak'], ['pezenlace', 'Fisheye Link'], ['limite', 'Last Signal'],
     ['onboard', 'Onboard'], ['vivo', 'Onboard Live'],
-    ['fosforo', 'Phosphor'], ['estela', 'Long Decay'], ['radar', 'P7 Radar'], ['monitor', 'Pit Monitor'], ['vectorial', 'Vector'],
+    ['fosforo', 'Phosphor'], ['estela', 'Long Decay'], ['radar', 'P7 Radar'], ['monitor', 'Pit Monitor'],
     ['casco', 'Helmet'], ['tubo', 'Tube 480i'], ['nocturno', 'Low Light'], ['ambar', 'Mono Amber'], ['anamorfico', 'Anamorphic']].map(([id, nombre]) => ({ id, nombre, name: nombre }));
   // Qué lleva cada uno. def = bloques de LENS_FS | curve = de qué perilla de FX sale la curvatura (kc la multiplica; con norm vale igual en
   // cualquier formato) | eye = exposición automática [perilla, mínimo, máximo, segundos] | lag = estela de luz por color (s) | streak = destello
@@ -1272,6 +1274,21 @@
     // a bordo: la misma cámara, salida al aire | ojo de pez casi redondo, de exposición lenta
     vivo: { def: ['ONBOARD', 'RETRO', 'VIVO'], curve: 'onBarrel', norm: 1, kc: 0.9, eye: ['onEye', 0.62, 1.45, 0.75], blocks: 0.5, ca: 0.0025, neck: 1, inset: 1, soft: 0.8, warm: 0.8, pix: 0.8 },
     pez: { def: ['ONBOARD', 'PEZ'], curve: 'onBarrel', norm: 1, kc: 2.9, zoom: 1.34, eye: ['onEye', 0.50, 1.75, 2.6], blocks: 0.4, ca: 0.0045, neck: 1, inset: 1, circ: [0.82, 0.56] },
+    // Oscuros, espejados y nítidos: lo contrario de perder señal. scene = qué cambia en el mundo, de 0 (como siempre) a 1: wet = asfalto como
+    // espejo negro; mir = cuánto se reflejan en él autos, aros y filamentos; osc = cuánto se apaga el cielo y su claridad; fino = líneas más
+    // finas; laca = carrocerías más pulidas; stars = estrellas. nit = [realce, centro blanco del neón, halo, contraste local] |
+    // grad = [punto de negro, contraste, color, ganancia] | fill = en Vector, cuánto queda de lo que no es arista
+    obsidiana: { def: ['NITIDO'], bloom: 0.90, nit: [0.60, 0.25, 0.70, 0.4], grad: [0.012, 0.26, 1.04, 1.08], scene: { wet: 1, mir: 0.9, osc: 0.25, fino: 0.15 } },
+    espejo: { def: ['NITIDO'], bloom: 0.75, nit: [0.75, 0.45, 0.50, 0], grad: [0.014, 0.26, 1.0, 1.16], scene: { wet: 1, mir: 2.6, osc: 0.50, fino: 0.15, laca: 0.6 } },
+    apagon: { def: ['NITIDO'], bloom: 0.95, nit: [0.40, 0.60, 0.90, 0], grad: [0.050, 0.42, 0.88, 1.24], scene: { wet: 1, mir: 1.3, osc: 1, fino: 0.10, stars: 0 } },
+    filamento: { def: ['NITIDO'], bloom: 0.50, nit: [1.15, 1.2, 0.22, 0], grad: [0.012, 0.22, 0.62, 1.18], scene: { wet: 0.5, mir: 0.6, osc: 0.45, fino: 0.68 } },
+    laca: { def: ['NITIDO'], bloom: 0.90, nit: [0.50, 0.20, 0.80, 0.5], grad: [0.008, 0.18, 1.0, 1.06], scene: { wet: 0.8, mir: 0.8, osc: 0.10, laca: 2.2 } },
+    profundo: { def: ['NITIDO'], bloom: 0.80, nit: [0.95, 0.35, 0.60, 1.8], grad: [0.002, 0.06, 0.78, 1.42], scene: { wet: 0.4, mir: 0.6, fino: 0.30, laca: 0.8, stars: 2.4 } },
+    ancho: { def: ['NITIDO'], curve: 'onBarrel', norm: 1, kc: 1.3, zoom: 1.28, neck: 1, bloom: 0.90, nit: [0.55, 0.25, 0.70, 0.4], grad: [0.012, 0.26, 1.04, 1.08], scene: { wet: 1, mir: 0.9, osc: 0.25, fino: 0.15 } },
+    catedral: { def: ['NITIDO'], curve: 'onBarrel', norm: 1, kc: 1.5, zoom: 1.62, neck: 1, bloom: 0.80, nit: [0.55, 0.40, 0.55, 0], grad: [0.012, 0.24, 1.02, 1.14], scene: { wet: 0.9, mir: 1, osc: 0.55, fino: 0.25, stars: 1.4 } },
+    vectespejo: { def: ['VECTORIAL'], curve: 'crtBarrel', lag: [0.09, 0.09, 0.09], bloom: 0.85, fill: 0.20, scene: { wet: 1, mir: 1.6, osc: 0.6 } },
+    trazo: { def: ['VECTORIAL', 'NITIDO'], lag: [0.05, 0.05, 0.05], bloom: 0.65, fill: 0.55, nit: [0.3, 0.3, 0.5, 0], grad: [0.010, 0.20, 1.0, 1.10], scene: { wet: 0.8, mir: 0.9, osc: 0.45, fino: 0.45 } },
+    pezespejo: { def: ['PEZ', 'NITIDO'], curve: 'onBarrel', norm: 1, kc: 2.7, zoom: 1.32, neck: 1, inset: 1, circ: [0.82, 0.56], ca: 0.0015, bloom: 0.90, nit: [0.10, 0.30, 0.70, 0], grad: [0.012, 0.24, 1.04, 1.10], scene: { wet: 1, mir: 1, osc: 0.35, fino: 0.10 } },
     // De acá para abajo, hijos de Weak Signal, Microwave Link y Fisheye. circ = radios del círculo visible, en altos de pantalla | src = de qué
     // depende la mala recepción (ver reception): lateral, mundo | swing = la señal va de lo primero (recepción buena) a lo segundo (mala) |
     // loss = cuánto llega a cortarse por eso, sin contar los aros | pose = cómo se mueve la cámara: helicóptero o cabeza | hold = guarda un cuadro
@@ -1339,6 +1356,10 @@
     #if defined(ANAMORFICO) || defined(BETACAM)
       uniform sampler2D tStreak;
     #endif
+    uniform float uFill;
+    #ifdef NITIDO
+      uniform vec4 uNit, uGrad;
+    #endif
     float h2(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
     float turn(float n) { return uTime * n * 0.10471976; }      // n vueltas por minuto
     vec2 toUv(vec2 p) { return p / vec2(uAspect, 1.0) + 0.5; }
@@ -1393,6 +1414,9 @@
       #endif
       vec4 t0 = texture2D(tDiffuse, uv), bl = texture2D(tBloom, uv);
       vec3 gl = bl.rgb * bl.a;             // el bloom se suma acá (antes eran dos pasadas más a resolución completa)
+      #ifdef NITIDO
+        gl *= mix(uNit.z, 1.0, clamp(-t0.a, 0.0, 1.0));      // halo contenido; el menú y el tablero conservan el suyo
+      #endif
       float disp = clamp(-t0.a, 0.0, 1.0), own = 1.0 - clamp(t0.a, 0.0, 1.0);
       vec3 c = grab(uv, t0.rgb, own, disp) + gl;
 
@@ -1523,9 +1547,22 @@
           for (int i = 0; i < 4; i++) { float a = float(i) * 0.78539816; vec2 o = vec2(cos(a), sin(a)) * R * uRes.zw; float h = l0 - max(lum(texture2D(tDiffuse, uv + o).rgb), lum(texture2D(tDiffuse, uv - o).rgb)); hm = max(hm, h); hn = min(hn, h); }
           float ed = smoothstep(0.0015, 0.030, hm), vx = smoothstep(0.03, 0.25, hn), keep = max(disp, 0.0);
           vec3 q = max(c - gl, 0.0), hot = q / max(max(q.r, max(q.g, q.b)), 1e-3);
-          q = q * mix(0.05, 1.25, ed) + hot * ed * 0.12 + (hot * 0.5 + 0.5) * vx * 1.1;
+          q = q * mix(uFill, 1.25, ed) + hot * ed * 0.12 + (hot * 0.5 + 0.5) * vx * 1.1;
           q += max(texture2D(tPersist, uv).rgb - 0.6 * q, 0.0) * 0.35 * uPersist * (1.0 - own) + gl * 0.42;
           c = mix(q, c, keep);
+        }
+      #endif
+      #ifdef NITIDO
+        {
+          vec2 ax = vec2(uRes.z, 0.0), ay = vec2(0.0, uRes.w);
+          vec3 nb = 0.25 * (texture2D(tDiffuse, uv + ax).rgb + texture2D(tDiffuse, uv - ax).rgb + texture2D(tDiffuse, uv + ay).rgb + texture2D(tDiffuse, uv - ay).rgb);
+          c += clamp(t0.rgb - nb, -0.08, 0.45) * uNit.x * (1.0 - 0.6 * disp);
+          c += t0.rgb * smoothstep(0.25, 1.2, lum(t0.rgb)) * uNit.y * (1.0 - disp);      // el neón, al blanco en el centro
+          if (uNit.w > 0.0) {      // contraste local: lo apenas más claro que su alrededor se despega
+            float R = 9.0 * uRes.y / 900.0; vec2 a = vec2(0.7, 0.7) * R * uRes.zw, b = vec2(0.7, -0.7) * R * uRes.zw;
+            float m = 0.25 * (lum(texture2D(tDiffuse, uv + a).rgb) + lum(texture2D(tDiffuse, uv - a).rgb) + lum(texture2D(tDiffuse, uv + b).rgb) + lum(texture2D(tDiffuse, uv - b).rgb)), l = lum(t0.rgb);
+            c *= 1.0 + uNit.w * clamp((l - m) / (l + m + 0.02), -0.35, 0.45) * (1.0 - disp);
+          }
         }
       #endif
 
@@ -1535,6 +1572,10 @@
 
       #ifdef FILO
         { vec3 g = max(gl_FragColor.rgb - 0.022, 0.0) * 1.05; float L = dot(g, vec3(0.30, 0.59, 0.11)); g = mix(vec3(L), g, 1.12); g = mix(g, g * g * (3.0 - 2.0 * g), 0.30) * 1.06; gl_FragColor.rgb = max(g, 0.0); }      // negro absoluto
+      #endif
+      #ifdef NITIDO
+        { vec3 g = max(gl_FragColor.rgb - uGrad.x * (1.0 - disp), 0.0) * uGrad.w; float L = dot(g, vec3(0.30, 0.59, 0.11)); g = max(mix(vec3(L), g, uGrad.z), 0.0); g = min(g, 1.0); g = mix(g, g * g * (3.0 - 2.0 * g), uGrad.y);
+          gl_FragColor.rgb = g + (h2(gl_FragCoord.xy) - 0.5) * 0.0045 * smoothstep(0.0, 0.02, L); }      // trama fija de menos de un nivel: los degradados oscuros no hacen escalones
       #endif
       #ifdef ONBOARD
         { vec3 g = gl_FragColor.rgb; g = mix(vec3(dot(g, vec3(0.30, 0.59, 0.11))), g, 0.78) * vec3(1.03, 1.0, 1.02);
@@ -1665,7 +1706,7 @@
       uTunnel: { value: 0 }, uFrame: { value: 1 }, uReflex: { value: 0 }, uSway: { value: new THREE.Vector2() },
       uSoft: { value: 1 }, uBleed: { value: 1 }, uWarm: { value: 0 }, uLines: { value: 0 }, uPix: { value: 0 }, uPitch: { value: 3 }, uPersist: { value: 0 }, uGrille: { value: 0 },
       uAmtA: { value: 0 }, uAmtB: { value: 0 }, uTime: { value: 0 }, tStreak: { value: null }, uGate: { value: 0 }, uLive: { value: 1 }, uTele: { value: new THREE.Vector3() },
-      uCirc: { value: new THREE.Vector2(1, 1) }, uTilt: { value: new THREE.Vector2() }, uMotor: { value: new THREE.Vector3(0, 12, 0) }, uPose: { value: new THREE.Vector4(0, 0, 0, 1) }, uTono: { value: 0 }, uSeed: { value: 0 }, uSel: { value: 0 }, tHold: { value: null },
+      uCirc: { value: new THREE.Vector2(1, 1) }, uTilt: { value: new THREE.Vector2() }, uMotor: { value: new THREE.Vector3(0, 12, 0) }, uPose: { value: new THREE.Vector4(0, 0, 0, 1) }, uTono: { value: 0 }, uSeed: { value: 0 }, uSel: { value: 0 }, tHold: { value: null }, uFill: { value: 0.05 }, uNit: { value: new THREE.Vector4() }, uGrad: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     const mk = (fs, uniforms, defines) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines: defines || {}, depthTest: false, depthWrite: false });
     const mats = {};
@@ -1775,6 +1816,7 @@
           if (fresh || lost < 0.02 || holdT > 0.24) { if (lost >= 0.02 || holdT > 0.24) u.uSeed.value = (u.uSeed.value + 1) % 97; pass(r, holdMat, hold); holdT = 0; }
           u.tHold.value = hold.texture;
         }
+        u.uFill.value = of(Z.fill, 0.05); if (Z.nit) { u.uNit.value.fromArray(Z.nit); u.uGrad.value.fromArray(Z.grad); }
         if (Z.circ) u.uCirc.value.set(Z.circ[0] * Math.min(1, u.uAspect.value / 1.78), Z.circ[1]);
         { const k = Math.sin(turn(5)), v = Math.abs(k), e = clamp((v - 0.45) / 0.55, 0, 1); u.uTilt.value.set(0.15 * Math.sign(k) * e * e * (3 - 2 * e) * live, (0.006 * Math.sin(turn(9)) + 0.003 * Math.sin(turn(23))) * live); }
         L.phase = (L.phase + L.dt * (1.6 + 6.5 * L.rpm)) % (200 * Math.PI); u.uMotor.value.set(L.phase, 9 + 30 * L.rpm, (0.50 + 0.50 * L.rpm) * live);
@@ -2839,6 +2881,7 @@
       uTrail: { value: O.trails },
       uStars: { value: O.stars },
       uPR: { value: 1 },
+      uWet: { value: 0 }, uOsc: { value: 0 }, uFino: { value: 0 }, uMir: { value: 0 }, uLaca: { value: 0 },      // ver LENTES.scene
       uRun: { value: 0 },                             // 0..1: recorrida lenta de la luz de la pista sobre el auto propio
       uShow: { value: 0 },                            // 0..1: luz de vidriera sobre el auto propio (cámara 'menu')
     };
@@ -2917,7 +2960,7 @@
           c += uGlow * vec3(0.85, 0.80, 1.0) * (grid(p, 25.0, 0.012, w) * 0.16 + grid(p, 100.0, 0.007, w) * 0.55
              + grid(p, 500.0, 0.0052, w) * 1.15 + 0.014 * (exp(-q5.x * 0.055) + exp(-q5.y * 0.055)));
           float F = pow(1.0 - clamp(-I.y, 0.0, 1.0), 6.0);
-          c += ngSky(vec3(I.x, -I.y, I.z)) * F * 0.45;
+          c += ngSky(vec3(I.x, -I.y, I.z)) * F * (0.45 + 0.45 * uWet);
           c = mix(c, ngSky(I), ngFog(dist));
           gl_FragColor = vec4(max(c + ngDither(gl_FragCoord.xy), 0.0), 1.0);
         }`,
@@ -2940,7 +2983,7 @@
         varying vec4 vT; varying vec2 vK; varying vec3 vR, vU, vC, vW; varying float vS;
         void main(){ vB=aB; vT=aT; vR=aR; vU=aU; vK=aK; vC=aC; vS = aS - uS; vec4 w = modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
       fragmentShader: COMMON + ARC + `
-        uniform float uBlurS;
+        uniform float uBlurS, uMir;
         varying vec4 vT; varying vec2 vK, vB; varying vec3 vR, vU, vC, vW; varying float vS;
         float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 57.31); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -2956,10 +2999,10 @@
 
           // asfalto: grano, juntas, y la huella de goma sobre la trazada
           float grainFade = 1.0 - smoothstep(0.10, 0.50, max(ws, wd));
-          float g = grainFade > 0.0 ? (vn(vec2(s*2.0, d*2.0 + 40.0)) - 0.5) * grainFade : 0.0;
+          float g = grainFade > 0.0 ? (vn(vec2(s*2.0, d*2.0 + 40.0)) - 0.5) * grainFade * (1.0 - uWet) : 0.0;
           float rub = exp(-sq((d - vT.w) / 1.25));
-          vec3 asph = vec3(0.0078, 0.0070, 0.0108) * (1.0 + 0.9*g) * (1.0 - 0.52*rub);
-          asph += vec3(0.13, 0.11, 0.19) * (0.95 * ngCov(s/8.0, 0.012, ws/8.0) + 0.34 * ngCov(d/3.5, 0.0075, wd/3.5) * step(a, HW-0.6));      // junta cada 3,5 m: en una explanada entran más, en una garganta menos
+          vec3 asph = vec3(0.0078, 0.0070, 0.0108) * (1.0 + 0.9*g) * (1.0 - 0.52*rub) * (1.0 - 0.75 * uWet);
+          asph += vec3(0.13, 0.11, 0.19) * (0.95 * ngCov(s/8.0, 0.012, ws/8.0) + 0.34 * ngCov(d/3.5, 0.0075, wd/3.5) * step(a, HW-0.6)) * (1.0 - 0.45 * uWet);      // junta cada 3,5 m: en una explanada entran más, en una garganta menos
           // caño: la forma la cuentan las líneas que suben por los costados. bk = cuánto de caño hay, up = cuánto trepó este punto
           float bk = smoothstep(0.12, 1.1, vB.y), u = a / HW, climb = min(u * u, 1.6);
           if (bk > 0.0) {
@@ -2980,14 +3023,16 @@
           float sl = 2.0 * vB.y / (HW * HW) * sign(d) * min(a, HW), hh = a < HW ? vB.y * a * a / (HW * HW) : vB.y * (2.0 * a / HW - 1.0);
           vec3 Up = normalize(U0 - R0 * sl), Rf = reflect(I, Up);
           float ry = max(-dot(I, Up), 1e-3), ru = max(dot(Rf, U0), 1e-3), t = (vB.y * (2.0 * WD / HW - 1.0) + 1.1 - hh) / ru;      // hasta la altura de la línea de la pared
-          float F = 0.02 + 0.75 * pow(max(1.0 - ry, 0.0), 5.0);
-          float gloss = mix(0.35, 1.0 + 0.45*rub, road) * (1.0 + 0.5*g);
-          c += ngSky(Rf) * F * 0.55 * gloss;
+          // con uWet el asfalto es un espejo negro: sin grano, refleja parejo, y la línea de la pared se ve entera y nítida
+          float F = mix(0.02 + 0.75 * pow(max(1.0 - ry, 0.0), 5.0), 0.08 + 0.92 * pow(max(1.0 - ry, 0.0), 4.0), uWet);
+          float gloss = mix(mix(0.35, 1.0 + 0.45*rub, road) * (1.0 + 0.5*g), mix(0.80, 1.15, road), uWet);
+          c += ngSky(Rf) * F * mix(0.55, 1.0, uWet) * gloss;
           float fw = dot(Rf, Fw) * t;
           float lat = d + dot(Rf, R0) * t - 0.5 * vT.z * fw * fw;
           float sg = 0.35 + 0.050 * t;
+          float sm = max(0.085 * (1.0 - uFino) + 0.006 * t, 0.8 * min(fwidth(lat), 6.0)), pk = mix(0.35 / sg, min(0.30 / sm, 1.9) * (1.0 + 0.7 * max(uMir - 1.0, 0.0)), uWet); sg = mix(sg, sm, uWet);
           float q = (WD - abs(lat)) / sg;
-          c += vC * exp(-q*q) * (0.35 / sg) * F * 0.95 * gloss * exp(-t / 110.0);
+          c += vC * exp(-q*q) * pk * F * 0.95 * gloss * exp(-t / mix(110.0, 260.0, uWet));
           if (bk > 0.0) {                                        // en el caño cada lado refleja además la línea de borde del otro
             float t2 = max(vB.y - hh, 0.0) / ru, f2 = dot(Rf, Fw) * t2, l2 = d + dot(Rf, R0) * t2 - 0.5 * vT.z * f2 * f2, s2 = 0.30 + 0.045 * t2, q2 = (HW - abs(l2)) / s2;
             c += edgeC * exp(-q2*q2) * (0.30 / s2) * F * 1.5 * gloss * bk * exp(-t2 / 90.0) * smoothstep(1.0, 0.8, u) * road;
@@ -3207,16 +3252,27 @@
         uniform vec3 uCol, uUp, uSide; uniform float uBrake;
       #endif
       varying vec4 vM; varying vec3 vN, vW, vC, vU, vR, vH; varying float vB;
+      #ifdef ESPEJO
+        varying float vAlt;
+        #define POS vec3(position.x, -position.y, position.z)
+        #define NOR vec3(normal.x, -normal.y, normal.z)
+      #else
+        #define POS position
+        #define NOR normal
+      #endif
       void main(){
         vM = aMat;
+        #ifdef ESPEJO
+          vAlt = position.y;
+        #endif
         mat4 m = modelMatrix;
         #ifdef USE_INSTANCING
           m = modelMatrix * instanceMatrix; vC = iCol; vB = iBrake; vU = normalize(m[1].xyz); vR = normalize(m[2].xyz);
         #else
           vC = uCol; vB = uBrake; vU = uUp; vR = uSide;
         #endif
-        vec4 w = m * vec4(position, 1.0);
-        vN = mat3(m) * normal; 
+        vec4 w = m * vec4(POS, 1.0);
+        vN = mat3(m) * NOR;
         vec3 hd = vec3(${(1.45 + AX_R).toFixed(3)}, 0.80, 0.0);                 // casco: el vidrio trae dónde va (glassCode)
         if (aMat.z < -1.5 && aMat.z > -2.5 && aMat.x > 1.0) { float k = floor(aMat.x + 0.5), a = floor(k / 512.0), b = floor((k - a * 512.0) / 4.0); hd += vec3((a - 50.0) * 0.01, (b - 50.0) * 0.01, (k - a * 512.0 - b * 4.0 - 1.0) * ${SEAT.toFixed(2)}); }
         vH = (m * vec4(hd, 1.0)).xyz;
@@ -3246,7 +3302,15 @@
         return alb * amb + env * gloss * (F + 0.10);
       }`;
     const CAR_FS = COMMON + LIT + `
-      uniform float uAcc, uShow;
+      uniform float uAcc, uShow, uLaca;
+      #ifdef ESPEJO
+        uniform float uMir; varying float vAlt;
+        #ifdef RING
+          #define ALT 0.05
+        #else
+          #define ALT 0.85      // se pierde con la altura: cerca del piso, nítido; el techo, apenas
+        #endif
+      #endif
       #ifdef OWN
         uniform float uRun;
       #endif
@@ -3264,11 +3328,26 @@
         vec3 env = ngSky(R) * 2.4 * smoothstep(-0.12, 0.06, ru);
         env += lc * sideOn * (exp(-sq((h - 0.95) / w)) * min(1.0, 0.16 / w) + 0.10 * exp(-sq((h - 0.8) / 1.3)) + 0.55 * exp(-sq((h + 0.75) / (w * 1.4))) * min(1.0, 0.16 / w));
         env += vec3(0.54, 0.51, 0.64) * 0.42 * exp(-sq((ru - 0.70) / 0.16));      // claridad alta y pareja: modela lomos y techos
+        #if !defined(CABIN) && !defined(ADENTRO)
+          env *= 1.0 + uLaca; F += 0.05 * uLaca * (1.0 - F);                       // carrocería más pulida (LENTES.scene.laca). El habitáculo no cambia
+        #endif
         env += col * 0.035 * smoothstep(0.0, -0.35, ru);                          // su propia luz en el asfalto
         return vec3(0.78, 0.70, 1.0) * alb * (0.10 + 0.12 * max(dot(N, up), 0.0)) + env * gloss * F;
       }
       void main(){
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
+        #ifdef ESPEJO
+          // lo mismo, dado vuelta debajo del asfalto: de la laca negra solo llegan al espejo las luces. Cuanto más rasante la mirada, más refleja
+          { vec3 e = vC * max(vM.y, 0.0) * uAcc;
+            #ifdef RING
+              e *= vB * mix(0.22, 1.0, smoothstep(12.0, 75.0, dist));
+            #else
+              e += vec3(0.95, 0.92, 1.0) * max(-vM.y, 0.0) * 1.5 * smoothstep(-0.05, 0.12, dot(V, cross(vU, vR)));
+              if (vM.z > 0.0) e += vec3(1.0, 0.020, 0.012) * (vM.z < 1.5 ? mix(1.05, 3.4, vB) : vM.z < 2.5 ? 3.2 * vB : 1.0);
+            #endif
+            e *= smoothstep(0.0, 0.004, dot(V, vU)) * (1.0 - smoothstep(180.0, 320.0, dist));      // solo desde arriba de su propio piso y de cerca: el de otro tramo no se cuela a través de este
+            gl_FragColor = vec4(min(e * min(uMir * (0.06 + 0.44 * pow(1.0 - min(abs(dot(V, vU)), 1.0), 4.0)), 0.48) * exp(-max(vAlt, 0.0) * ALT) * (1.0 - ngFog(dist)), 5.0), 1.0); return; }
+        #endif
         vec3 N = normalize(vN); if (dot(N, V) < 0.0) N = -N;
         #ifdef RING
           vec3 c = ngLit(N, V, vM.x, vM.w, vU, vR);
@@ -3338,9 +3417,14 @@
       uniforms: col === null ? { uAcc: { value: 1.55 } } : Object.assign({ uAcc: { value: 1.55 }, uCol: { value: new THREE.Color(col) }, uBrake: { value: 0 } }, cabin ? cabinU : {}),
     });
 
+    // Reflejo en el asfalto (LENTES.scene.mir): la misma geometría y las mismas matrices, dadas vuelta en el shader. Se dibuja después de la
+    // pista y antes que todo lo demás, y solo donde la pista le queda adelante (prueba de profundidad al revés): así asoma "adentro" del piso
+    const enPiso = (m) => { m.transparent = false; m.depthWrite = false; m.depthFunc = THREE.GreaterDepth; m.blending = THREE.CustomBlending; m.blendSrc = m.blendDst = THREE.OneFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; return m; };
+    const espejo = (col, ring) => { const m = enPiso(carMat(col, ring)); m.defines.ESPEJO = 1; return m; };
+    const twin = (I, m) => { const t = new THREE.InstancedMesh(I.geometry, m, 1); t.instanceMatrix = I.instanceMatrix; t.count = 0; t.visible = false; t.frustumCulled = false; t.renderOrder = -14.5; scene.add(t); return t; };
     // Carrocerías: cada una se arma la primera vez que hace falta y queda guardada (son 5: cambiar no acumula memoria).
     const MAXC = 64;                       // rivales máx. (el menú ofrece hasta 48)
-    const kits = {}, LMPS = DEFS.filter((d) => d.clase === 'lmp'), rMat = carMat(null);
+    const kits = {}, LMPS = DEFS.filter((d) => d.clase === 'lmp'), rMat = carMat(null), rMir = espejo(null);
     function kit(def) {
       let k = kits[def.id];
       if (!k) {
@@ -3351,7 +3435,7 @@
     }
     function rivalKit(def) {
       const k = kit(def);
-      if (!k.rivals) k.rivals = inst(k.geo.full, rMat, MAXC, { iCol: 3, iBrake: 1 });
+      if (!k.rivals) { k.rivals = inst(k.geo.full, rMat, MAXC, { iCol: 3, iBrake: 1 }); k.mir = twin(k.rivals, rMir); }
       return k;
     }
     const pMat = carMat(0xe9e0ff), wheelMat = carMat(0xe9e0ff, false, true);      // carrocería | habitáculo y volante (toman el color de su tablero)
@@ -3360,6 +3444,10 @@
     const pBody = new THREE.Mesh(new THREE.BufferGeometry(), pMat), pTop = new THREE.Mesh(pBody.geometry, pMat), pInner = new THREE.Mesh(pBody.geometry, wheelMat), pShell = new THREE.Mesh(pBody.geometry, pMat);
     pBody.frustumCulled = pTop.frustumCulled = pInner.frustumCulled = pShell.frustumCulled = false;
     player.add(pBody, pTop, pInner, pShell);
+    { const m = carMat(0xe9e0ff); m.defines.ADENTRO = 1; for (const k in pMat.uniforms) m.uniforms[k] = pMat.uniforms[k]; pShell.material = m; }      // la chapa de adentro: igual que la de afuera, pero ningún filtro la pule
+    const oMir = espejo(0xe9e0ff), pMir = [new THREE.Mesh(pBody.geometry, oMir), new THREE.Mesh(pBody.geometry, oMir)];      // el auto propio, visto de afuera
+    oMir.uniforms.uBrake = pMat.uniforms.uBrake; oMir.uniforms.uCol = pMat.uniforms.uCol;
+    for (const m of pMir) { m.frustumCulled = m.visible = false; m.renderOrder = -14.5; player.add(m); }
     scene.add(player);
     let pKit = null, setCabin = null;      // setCabin: arma el puesto de manejo (se define con el volante)
     const grid = [];                     // carrocerías que usan los rivales
@@ -3368,10 +3456,10 @@
       if (pKit && pKit.def === def) return;
       pKit = kit(def);
       if (setCabin) setCabin(def.cabin);
-      pBody.geometry = pKit.geo.body; pTop.geometry = pKit.geo.top;
+      pBody.geometry = pMir[0].geometry = pKit.geo.body; pTop.geometry = pMir[1].geometry = pKit.geo.top;
       if (pKit.geo.inner) { pInner.geometry = pKit.geo.inner; pShell.geometry = pKit.geo.shell; }
       const lmp = def.clase === 'lmp';
-      for (const k in kits) { kits[k].n = 0; if (kits[k].rivals) kits[k].rivals.count = 0; }
+      for (const k in kits) { kits[k].n = 0; if (kits[k].rivals) { kits[k].rivals.count = kits[k].mir.count = 0; kits[k].mir.visible = false; } }
       grid.length = 0;
       for (const d of lmp ? LMPS : [DEFS[0]]) grid.push(rivalKit(d));
     }
@@ -3480,7 +3568,7 @@
           vec3 c = vC * 0.085 * exp(-d * 1.7);
           vec2 t = vP - vec2(-2.7, 0.0);
           c += vec3(1.0, 0.02, 0.012) * mix(0.04, 0.26, vB) * exp(-dot(t, t) * 1.1);
-          gl_FragColor = vec4(c * fade * (1.0 - ngFog(dist)), 1.0);
+          gl_FragColor = vec4(c * fade * (1.0 - ngFog(dist)) * (1.0 - 0.72 * uWet), 1.0);      // sobre un espejo no queda charco: queda el reflejo
         }`,
     }), MAXC + 1, { iCol: 3, iBrake: 1, iBend: 3 });
     pools.renderOrder = -10;
@@ -3707,6 +3795,7 @@
     for (let i = 0; i < NARCH; i++) arches.push({ b: null, s: 0, w: 1, x: 0, y: 0, z: 0, X: new THREE.Vector3(), Y: new THREE.Vector3(), Z: new THREE.Vector3() });
     const archMesh = inst(buildArch(THREE, addons.mergeGeometries, WD), carMat(null, true), NARCH, { iCol: 3, iBrake: 1 });
     archMesh.count = NARCH; archMesh.renderOrder = -14;
+    const archMir = twin(archMesh, espejo(null, true)); archMir.count = NARCH;
     function writeArch(i) {
       const a = arches[i];
       setM(archMesh, i, a.x, a.y, a.z, a.X, a.Y, a.Z, 1, 1, a.w);      // el aro se abre y se cierra con la pista
@@ -3782,28 +3871,40 @@
     // curva justo donde hay que doblar. Cuánto cruzaron dice cuánto falta; hacia dónde caen, el lado; cuántos son (1 a 3) y qué
     // tan ámbar, cuánto hay que frenar. Son trazos continuos: nada pasa titilando al costado
     const NF = 40, FN = 90, fils = [];
-    const filMat = mat({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: {},
+    const filM = (esp) => mat({      // esp: su reflejo en el asfalto. aH = de cada punto al suyo, del otro lado de la pista
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: {}, defines: esp ? { ESPEJO: 1 } : {},
       vertexShader: `attribute vec3 aT; attribute vec3 aQ; uniform float uS; varying vec3 vW; varying vec4 vQ; varying float vD;
-        void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vec3 V = w.xyz - cameraPosition; float dist = length(V);
+        #ifdef ESPEJO
+          attribute vec3 aH;
+          #define POS (position - aH)
+        #else
+          #define POS position
+        #endif
+        void main(){ vec4 w = modelMatrix * vec4(POS, 1.0); vec3 V = w.xyz - cameraPosition; float dist = length(V);
           vec3 n = cross(aT, V); n /= max(length(n), 1e-4);
           float wd = max(0.16, dist * 0.0026); vD = 0.05 / wd;
           w.xyz += n * aQ.x * wd; vW = w.xyz; vQ = vec4(aQ, aQ.y - uS); gl_Position = projectionMatrix * viewMatrix * w; }`,
       // aQ = (lado del trazo, s en la pista, avance 0..1 + 2 x fuerza de la frenada en pasos de 1/8)
-      fragmentShader: COMMON + `varying vec3 vW; varying vec4 vQ; varying float vD;
+      fragmentShader: COMMON + `varying vec3 vW; varying vec4 vQ; varying float vD; uniform float uMir; uniform vec3 uUp;
         void main(){ float dist = length(vW - cameraPosition), sv = floor(vQ.z / 2.0) / 8.0, t = vQ.z - floor(vQ.z / 2.0) * 2.0;
           float in1 = smoothstep(-40.0, 0.0, vQ.w) * (1.0 - smoothstep(430.0, 660.0, vQ.w)) * smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.94, 1.0, t));
           float core = exp(-sq(vQ.x / 0.30)) * 0.9 + 0.10 * (1.0 - abs(vQ.x));
           vec3 c = mix(vec3(0.80, 0.78, 0.88), vec3(1.0, 0.50, 0.16), clamp(smoothstep(0.15, 0.85, t) * (0.25 + sv), 0.0, 1.0));
-          gl_FragColor = vec4(c * core * in1 * mix(0.35, 1.15, t) * mix(0.18, 1.0, smoothstep(6.0, 45.0, dist)) * (1.0 - ngFog(dist)), 1.0); }`,
+          gl_FragColor = vec4(c * core * in1 * mix(0.35, 1.15, t) * mix(0.18, 1.0, smoothstep(6.0, 45.0, dist)) * (1.0 - ngFog(dist)), 1.0);
+          #ifdef ESPEJO
+            gl_FragColor.rgb *= 0.75 * min(uMir, 1.2) * (1.0 - smoothstep(220.0, 400.0, dist)) * (0.08 + 0.92 * pow(1.0 - min(abs(dot(normalize(vW - cameraPosition), uUp)), 1.0), 4.0));
+          #endif
+        }`,
     });
+    const filMat = filM(false), filMir = enPiso(filM(true));
     for (let i = 0; i < NF; i++) {
       const g = new THREE.BufferGeometry(), ix = [];
-      for (const [n, z] of [['position', 3], ['aT', 3], ['aQ', 3]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array((FN + 1) * 2 * z), z));
+      for (const [n, z] of [['position', 3], ['aT', 3], ['aQ', 3], ['aH', 3]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array((FN + 1) * 2 * z), z));
       for (let j = 0; j < FN; j++) ix.push(j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2);
       g.setIndex(ix);
       const m = new THREE.Mesh(g, filMat); m.frustumCulled = false; m.visible = false; m.renderOrder = -5; scene.add(m);
-      fils.push({ m, x: 0, y: 0, z: 0, s0: 1e9, s1: -1e9 });
+      const r = new THREE.Mesh(g, filMir); r.frustumCulled = r.visible = false; r.renderOrder = -14.5; m.add(r);
+      fils.push({ m, r, x: 0, y: 0, z: 0, s0: 1e9, s1: -1e9 });
     }
     let filN = 0;
     const placeFil = (q) => q.m.position.set(q.x - ox, q.y - oy, q.z - oz);
@@ -3812,16 +3913,18 @@
       for (let i = 0; i <= FN; i++) {
         const t = i / FN, k = k0 + (k1 - k0) * t, f = track.frame(k * DS, F0), a = Math.PI * Math.pow(t, 1.55), d = out * (wdAt(k * DS) - 0.7 - j * 0.9) * Math.cos(a), h = secY(k * DS, d) + 1.15 + (10.5 + lift - j * 1.3) * Math.sin(a);
         P.push([f.px + f.rx * d + f.ux * h, f.py + f.ry * d + f.uy * h, f.pz + f.rz * d + f.uz * h, k * DS]);
+        const w = 2 * (h - secY(k * DS, d)); P[i].push(f.ux * w, f.uy * w, f.uz * w);
       }
       [q.x, q.y, q.z] = P[0]; q.s0 = k0 * DS; q.s1 = k1 * DS; q.m.userData.zone = zi;
       for (let i = 0; i <= FN; i++) {
         const p = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(FN, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
         for (let e = 0; e < 2; e++) {
           const n = i * 2 + e; A.position.setXYZ(n, p[0] - q.x, p[1] - q.y, p[2] - q.z); A.aT.setXYZ(n, (b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l);
+          A.aH.setXYZ(n, p[4], p[5], p[6]);
           A.aQ.setXYZ(n, e * 2 - 1, p[3], Math.min(i / FN, 0.999) + 2 * Math.round(clamp(sev, 0, 1) * 8));
         }
       }
-      A.position.needsUpdate = A.aT.needsUpdate = A.aQ.needsUpdate = true; placeFil(q);
+      A.position.needsUpdate = A.aH.needsUpdate = A.aT.needsUpdate = A.aQ.needsUpdate = true; placeFil(q);
     }
     // Señales de una zona de frenada (track.zone: grado 1 a 3 según la secuencia entera). El grado se dice dos veces, con el mismo número:
     // cuántos filamentos avisan antes, y de a cuántas vienen las flechas de la pared adentro. Curva sin zona = se pasa a fondo: ninguna señal
@@ -3863,7 +3966,8 @@
     function updateWorld(k, s, dt) {
       sNow = s; scanTrack();
       scanSigns();
-      for (const q of fils) q.m.visible = q.s1 > s - 40 && q.s0 < s + 660;
+      for (const q of fils) { q.m.visible = q.s1 > s - 40 && q.s0 < s + 660; q.r.visible = U.uMir.value > 0.01; }
+      archMir.visible = U.uMir.value > 0.01;
       const c0 = Math.floor((k - BEHIND) / CHUNK), c1 = Math.floor((k + AHEAD) / CHUNK);
       for (let c = c0; c <= c1; c++) {
         const C = chunks[mod(c, POOL)];
@@ -4238,7 +4342,13 @@
       R.resize();
     };
 
+    const NADA = {}, ord = [];
     R.frame = function (dt, f) {
+      { // perillas de escena del filtro: se acomodan en un cuarto de segundo, así cambiar de filtro andando no pega un salto
+        const z = (LENTES[f.filter] || LENTES.limpio).scene || NADA, k = started ? ease(dt, 0.12) : 1;
+        for (const [u, v] of [[U.uWet, z.wet], [U.uOsc, z.osc], [U.uFino, z.fino], [U.uMir, z.mir], [U.uLaca, z.laca]]) { u.value += ((v || 0) - u.value) * k; if (!v && u.value < 0.004) u.value = 0; }
+        U.uStars.value = O.stars * (z.stars === undefined ? 1 : z.stars);
+      }
       dt = clamp(dt || 0, 0, 0.1);
       // calibrar desde el menú: la vidriera sigue de fondo
       const st = f.car, cam = f.menu && f.menu.screen === 'calib' && lastCam === 'menu' ? 'menu' : f.cam || 'cockpit', s = f.proj.s, d = f.proj.d;
@@ -4290,6 +4400,7 @@
       // en el menú se van armando de a una las que faltan, así cambiar de modelo andando no traba
       if ((menu || f.menu) && !intro.I.on && ++idle > 20) { idle = 0; prebuild(); }
       dash.visible = cock;
+      pMir[0].visible = pMir[1].visible = !cock && cam !== 'tcam' && U.uMir.value > 0.01;
       pTop.visible = !cock; cockpit.visible = cock; pInner.visible = pShell.visible = cock && !!pKit.geo.inner;
       pMat.uniforms.uAcc.value = cock ? 0.55 : cam === 'tcam' && pKit.def.clase === 'lmp' ? 0.75 : 1.55;     // de cerca, las líneas propias más tenues
       spinner.rotation.z = -(f.wheelRad || 0);
@@ -4307,9 +4418,12 @@
       const hA = halos.geometry.attributes, eb = ease(dt, 0.06);
       let n = 0;
       for (let i = nC; i < MAXC; i++) if (wasOn[i]) { wasOn[i] = 0; trails[i + 1].n = 0; }      // menos autos que antes (o ninguno): al volver, sin estela vieja
-      for (let i = 0; i < grid.length; i++) grid[i].n = 0;
-      for (let i = 0; i < nC; i++) {
-        const c = cars[i];
+      for (let i = 0; i < grid.length; i++) grid[i].n = grid[i].nm = 0;
+      // con piso espejado, de cerca a lejos: así los primeros de cada carrocería son los que se reflejan (hasta MIR m; más lejos no se nota)
+      const MIR = 150, esp = U.uMir.value > 0.01; ord.length = nC; for (let i = 0; i < nC; i++) ord[i] = i;
+      if (esp) ord.sort((a, b) => Math.abs(cars[a].s - s) - Math.abs(cars[b].s - s));
+      for (let j = 0; j < nC; j++) {
+        const i = ord[j], c = cars[i];
         if (!c.active) { wasOn[i] = 0; trails[i + 1].n = 0; continue; }
         const gen = c.gen || 0;                            // reapareció: sin estela ni freno heredados
         if (gens[i] !== gen) { gens[i] = gen; wasOn[i] = 0; trails[i + 1].n = 0; }
@@ -4323,7 +4437,7 @@
         c.body = K.def.id;                                 // para el audio: cada carrocería suena distinto
         const om = c.v / WR, q = pose(c.s, c.d, c.psi, pR), up = LIFT * q.kv + LIFTW * q.kl, tx = AX_R + K.def.tail[0], ty = up + K.def.tail[1];
         spinT[i] = (spinT[i] + om * dt) % TAU;
-        const rA = K.rivals.geometry.attributes, m = K.n++;
+        const rA = K.rivals.geometry.attributes, m = K.n++; if (esp && Math.abs(c.s - s) < MIR) K.nm = K.n;
         setM(K.rivals, m, q.x + q.Y.x * up, q.y + q.Y.y * up, q.z + q.Y.z * up, q.X, q.Y, q.Z, 1, 1, 1);
         rA.iCol.setXYZ(m, cT.r, cT.g, cT.b); rA.iBrake.setX(m, brk[i]);
         setM(halos, n, q.x + q.X.x * tx + q.Y.x * ty, q.y + q.X.y * tx + q.Y.y * ty, q.z + q.X.z * tx + q.Y.z * ty, q.X, q.Y, q.Z, 1, 1, K.def.tail[2]);
@@ -4337,6 +4451,7 @@
       for (let i = 0; i < grid.length; i++) {
         const I = grid[i].rivals, a = I.geometry.attributes;
         I.count = grid[i].n; I.visible = I.count > 0;
+        grid[i].mir.count = grid[i].nm; grid[i].mir.visible = grid[i].nm > 0;
         I.instanceMatrix.needsUpdate = a.iCol.needsUpdate = a.iBrake.needsUpdate = true;
       }
       halos.count = n; pools.count = n + 1; wheels.count = (n + 1) * 4;

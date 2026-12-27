@@ -322,7 +322,15 @@
   //  estela      0..1 cola que deja cada sonido         nivel     dB de ajuste (medido: todos suenan parecido de fuerte)
   //  cinta       las vueltas llegan al motor de a tandas de 32 ms: el temblor de un VHS (ver tapeClock)
   const MODES = {
-    limpio: { name: 'CLEAN', cinta: 0 },
+    // Los nítidos (cr): lo contrario a perder calidad. Al sacar el siseo (v4) se fueron también los agudos del motor; vuelven como
+    // armónicos del propio motor, no como ruido. def: cuánto se aclara el motor propio según la voz; brillo: armónicos nuevos
+    // de 4 a 12 kHz; graves, barro (320 Hz), pres (2.6 kHz), aire (7 kHz) en dB; ancho; lugar: cuánto queda del espacio de
+    // siempre; sala: reflexiones largas y limpias; espejo: rebotes cortos y nítidos
+    limpio: { name: 'CLEAN', cr: 1, cinta: 0, def: 0.5, brillo: 1, graves: 0, barro: -1.5, pres: 1.5, aire: 2, ancho: 1, lugar: 1, sala: 0, espejo: 0, nivel: -0.3 },
+    filo: { name: 'RAZOR', cr: 1, cinta: 0, def: 0.8, brillo: 1.5, graves: -1.5, barro: -4.5, pres: 4, aire: 2.5, ancho: 0.9, lugar: 0.3, sala: 0, espejo: 0, nivel: -0.7 },
+    estudio: { name: 'STUDIO', cr: 1, cinta: 0, def: 0.5, brillo: 1.4, graves: 2, barro: -2.5, pres: 0, aire: 5, ancho: 1.3, lugar: 0.65, sala: 0, espejo: 0.12, nivel: -0.3 },
+    vasto: { name: 'VAST', cr: 1, cinta: 0, def: 0.5, brillo: 1.2, graves: 1, barro: -2, pres: 1, aire: 3, ancho: 1.35, lugar: 0.8, sala: 0.36, espejo: 0, nivel: -1.9 },
+    obsidiana: { name: 'OBSIDIAN', cr: 1, cinta: 0, def: 0.25, brillo: 1.3, graves: 5, barro: 1, pres: -4, aire: 3, ancho: 1.2, lugar: 0.5, sala: 0.1, espejo: 0.26, nivel: -0.5 },
     cinta: { name: 'VHS', cinta: 1 },
     tv: { name: 'BROADCAST', fx: 1, cinta: 0, hp: 95, lp: 6200, res: [[260, -2.5, 0.8], [2700, 4, 0.9]], sat: 0.3, agc: [-30, 5, 0.008, 0.38], wow: 0.13, flutter: 0.02, ancho: 0.4, fading: 0, estela: 0, nivel: 3.8 },
     onboard: { name: 'ONBOARD', fx: 1, cinta: 0, hp: 170, lp: 4600, res: [[470, 7, 3], [1750, 8, 3.5]], sat: 0.85, agc: [-42, 12, 0.03, 0.95], wow: 0, flutter: 0, ancho: 0.12, fading: 0, estela: 0, nivel: 8.6 },
@@ -333,13 +341,16 @@
   };
   // MATCH IMAGE: qué modo le toca a cada filtro de imagen. Weak Signal va con VHS porque esa junta es la que le gustó a Tom.
   const MATCH = {
-    limpio: 'limpio', filo: 'limpio', anamorfico: 'limpio', amplio: 'limpio',
+    limpio: 'limpio', filo: 'filo', anamorfico: 'estudio', amplio: 'vasto', vectorial: 'filo',
+    // familia oscura, reflectiva y detallada; las anchas van al espacio grande y las de línea, a lo más definido
+    obsidiana: 'obsidiana', espejo: 'obsidiana', laca: 'obsidiana', apagon: 'obsidiana', profundo: 'obsidiana', pezespejo: 'obsidiana',
+    ancho: 'vasto', catedral: 'vasto', filamento: 'filo', trazo: 'filo', vectespejo: 'filo',
     betacam: 'cinta', senal: 'cinta',
     retro: 'tv', vivo: 'tv', kinescopio: 'tv', tubo: 'tv',
     onboard: 'onboard', pez: 'onboard', nocturno: 'onboard',
     monitor: 'boxes', ambar: 'boxes',
     microondas: 'senal', casco: 'casco',
-    fosforo: 'fosforo', estela: 'fosforo', radar: 'fosforo', vectorial: 'fosforo',
+    fosforo: 'fosforo', estela: 'fosforo', radar: 'fosforo',
     // hijos de Weak Signal, de Microwave Link y de Fisheye
     fantasma: 'cinta', deriva: 'cinta', lateral: 'cinta', encendido: 'cinta',
     visual: 'senal', bloques: 'senal', helicoptero: 'senal', malenlace: 'senal',
@@ -348,11 +359,17 @@
     pezdebil: 'cinta', pezenlace: 'senal', limite: 'senal',
   };
   // Filtro de imagen que todavía no está en la lista: se deduce la familia por el id o el nombre. La señal va antes que el lente.
+  // Un filtro también puede decirlo él mismo: { id, name, audio: 'obsidiana' } en NG.FILTERS.
   const FAMILY = [
+    [/obsid|onix|onyx|espej|mirror|crom|chrome|refle|gloss|laca|lacquer|negro|black|noir|mojad|wet|carbon|vidrio|glass/, 'obsidiana'],
+    [/clean|limpio|crisp|nitid/, 'limpio'],
+    [/razor|filo|sharp|vector|detail|detalle|4k|8k|ultra/, 'filo'],
+    [/wide|amplio|vast|panor/, 'vasto'],
+    [/anamor|studio|estudio|hdr/, 'estudio'],
     [/enlace|link|microond|microwave|helic/, 'senal'],
     [/se[nñ]al|signal|debil|weak|vhs|cinta|tape|betacam/, 'cinta'],
     [/pez|fish|ojo|onboard|bordo|mirilla/, 'onboard'],
-    [/fosforo|phosphor|radar|vector|decay/, 'fosforo'],
+    [/fosforo|phosphor|radar|decay/, 'fosforo'],
     [/monitor|ambar|amber/, 'boxes'],
     [/casco|helmet/, 'casco'],
     [/broadcast|retro|kine|tubo|tube/, 'tv'],
@@ -360,10 +377,14 @@
   function matchImage(id) {
     if (Object.prototype.hasOwnProperty.call(MATCH, id)) return MATCH[id];
     const f = Array.isArray(NG.FILTERS) ? NG.FILTERS.find((x) => x && x.id === id) : null;
+    if (f && typeof f.audio === 'string' && Object.prototype.hasOwnProperty.call(MODES, f.audio)) return f.audio;
     const s = (id + ' ' + ((f && (f.name || f.nombre)) || '')).toLowerCase();
     const hit = FAMILY.find((q) => q[0].test(s));
     return (MATCH[id] = hit ? hit[1] : 'limpio'); // se deduce una sola vez
   }
+  NG.AUDIO_MATCH = MATCH; // para sumar o corregir: NG.AUDIO_MATCH.miFiltro = 'obsidiana'
+  // dB de 1.3 kHz para arriba que le faltan a cada voz contra la fórmula (medido); se devuelve la parte que diga `def`
+  const DARK = { larga: 1.6, carga: 7.4, barqueta: 8, guadana: 4.7, verdugo: 2.5, yunque: 8.4, sable: 0, nacht: 10.9, orca: 5.7 };
   NG.AUDIO_FILTERS = [{ id: 'auto', name: 'MATCH IMAGE' }].concat(Object.keys(MODES).map((id) => ({ id, name: MODES[id].name })));
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   let lastImage = 'limpio';
@@ -378,7 +399,8 @@
     return {
       id: k, name: m.name, banda: m.fx ? [m.hp, m.lp] : [20, 20000], resonancias: m.fx ? m.res.map((r) => r.slice()) : [],
       wow: m.wow || 0, wowHz: 0.55, flutter: m.flutter || 0, flutterHz: 6.3, cinta: !!m.cinta, saturacion: m.sat || 0,
-      compresion: m.fx ? m.agc.slice() : null, mono: m.fx ? 1 - m.ancho : 0, fading: m.fading || 0, estela: m.estela || 0,
+      compresion: m.fx ? m.agc.slice() : null, mono: m.fx ? 1 - m.ancho : 0, nitido: !!m.cr, ancho: m.ancho === undefined ? 1 : m.ancho,
+      tono: m.cr ? { graves: m.graves, barro: m.barro, presencia: m.pres, aire: m.aire, brillo: m.brillo } : null, sala: m.sala || 0, espejo: m.espejo || 0, fading: m.fading || 0, estela: m.estela || 0,
     };
   };
   // El temblor de cinta. Salió de casualidad: con un búfer de 32 ms los cuadros caían amontonados en cada tanda, y las vueltas
@@ -2025,7 +2047,7 @@
     comp.ratio.value = 3;
     comp.attack.value = 0.006;
     comp.release.value = 0.22;
-    const dry = gain(1, volume); // CLEAN y VHS pasan por acá, intactos
+    const dry = gain(1, volume); // VHS pasa por acá, intacto
     comp.connect(dry);
     // ----- modo de audio: banda -> saturación -> resonancias -> compresor -> velocidad -> ancho -> desvanecimiento -----
     const wet = gain(0, volume);
@@ -2067,8 +2089,94 @@
       const hpA = filter('highpass', 60, -5.3, hpB);
       return { in: hpA, hpA, hpB, hpC, pre, post, sh, lpA, lpB, r1, r2, agc, wowG, fluG, same, cross, reel };
     })();
+    // ----- modos nítidos -----
+    const crOut = gain(0, volume);
+    const CR = (() => {
+      const sm = ctx.createChannelMerger(2);
+      sm.connect(crOut);
+      const sp = ctx.createChannelSplitter(2);
+      const same = [gain(1, null), gain(1, null)];
+      const cross = [gain(0, null), gain(0, null)];
+      for (let c = 0; c < 2; c++) {
+        sp.connect(same[c], c);
+        sp.connect(cross[c], c);
+        same[c].connect(sm, 0, c);
+        cross[c].connect(sm, 0, 1 - c);
+      }
+      const air = filter('highshelf', 7000, 0.7, sp, 0);
+      const pres = filter('peaking', 2600, 0.7, air, 0);
+      const mud = filter('peaking', 320, 0.9, pres, 0);
+      const low = filter('lowshelf', 110, 0.7, mud, 0);
+      // armónicos nuevos, solo del motor propio (de las gomas o el viento saldría siseo): lo de 1.5 kHz para arriba, a nivel parejo, por una curva suave; de ahí solo queda lo que cae entre 4 y 12 kHz
+      const ex = gain(0, sp);
+      const top = filter('lowpass', 11500, -3, ex);
+      const hB = filter('highpass', 4200, 2.3, top);
+      const hA = filter('highpass', 4200, -5.3, hB);
+      const sh = ctx.createWaveShaper();
+      sh.curve = curve((v) => (Math.tanh(2.6 * v + 0.55) - Math.tanh(0.55)) / 2);
+      sh.oversample = '4x';
+      sh.connect(hA);
+      const lev = ctx.createDynamicsCompressor();
+      lev.threshold.value = -46;
+      lev.knee.value = 10;
+      lev.ratio.value = 5;
+      lev.attack.value = 0.012;
+      lev.release.value = 0.3;
+      lev.connect(sh);
+      const inp = gain(1, low);
+      const eA = filter('highpass', 1500, 0, lev);
+      return { in: inp, exIn: eA, low, mud, pres, air, ex, same, cross };
+    })();
+    let crOn = false, crOff = 0, hall = null, glass = null, hallOn = false, glassOn = false;
+    // sala: reflexiones largas, limpias y anchas. espejo: pocos rebotes, cortos y con todos sus agudos. Son respuestas fijas: sin
+    // motor no suenan
+    function mkRoom(long) {
+      const sr = ctx.sampleRate;
+      const n = Math.floor(sr * (long ? 2.6 : 0.24));
+      const ir = ctx.createBuffer(2, n, sr);
+      const rr = rng(long ? 4242 : 99);
+      for (let c = 0; c < 2; c++) {
+        const d = ir.getChannelData(c);
+        let e = 0;
+        const put = (at, a, w) => { const p = Math.floor(at * sr); for (let j = -w; j <= w; j++) if (p + j >= 0 && p + j < n) d[p + j] += (a * (0.5 + 0.5 * Math.cos((Math.PI * j) / (w + 1)))) / (w + 1); };
+        if (long) {
+          let lp = 0;
+          for (let i = 0; i < n; i++) {
+            const t = i / sr;
+            lp += (rr() * 2 - 1 - lp) * (0.25 + 0.55 * Math.exp(-t / 0.7));
+            d[i] = t < 0.035 ? 0 : lp * Math.min(1, (t - 0.035) / 0.09) * Math.exp(-t / 0.62) * Math.min(1, (2.6 - t) / 0.4) * 0.03;
+          }
+          for (let k = 0; k < 9; k++) put(0.03 + 0.021 * k + 0.012 * rr(), (rr() < 0.5 ? -1 : 1) * 0.9 * Math.exp(-k / 5), 2);
+        } else for (let k = 0; k < 14; k++) put(0.007 + 0.0125 * k + 0.009 * rr(), (rr() < 0.5 ? -1 : 1) * Math.exp(-k / 5.5), 1);
+        for (let i = 0; i < n; i++) e += d[i] * d[i];
+        for (let i = 0; i < n; i++) d[i] /= Math.sqrt(e);
+      }
+      const conv = ctx.createConvolver();
+      conv.normalize = false;
+      conv.buffer = ir;
+      const pre = filter('highpass', long ? 260 : 750, 0, conv);
+      const g = gain(0, crOut);
+      conv.connect(g);
+      return { pre, g };
+    }
+    function crisp(a, dt, t) { // lo que se mueve cuadro a cuadro en los modos nítidos
+      const st = NG.AUDIO_STATS;
+      const ok = !(st && st.calidad < 3);
+      const wantH = M.cr && M.sala > 0 && ok;
+      const wantG = M.cr && M.espejo > 0 && ok;
+      if (wantH && !hallOn) { if (!hall) hall = mkRoom(true); CR.air.connect(hall.pre); hallOn = true; }
+      if (wantG && !glassOn) { if (!glass) glass = mkRoom(false); CR.air.connect(glass.pre); glassOn = true; }
+      if (hall) set(hall.g.gain, wantH ? M.sala : 0, t, 0.15);
+      if (glass) set(glass.g.gain, wantG ? M.espejo : 0, t, 0.15);
+      if (!M.cr) return;
+      // una voz oscura se define, pero sigue siendo oscura. Y nítido no es chillón: arriba de todo el motor ya trae sus agudos, y los nuevos se corren
+      const r = clamp(num(a.rpm, 4000), 0, 14000);
+      const calm = 1 - (a.body === 'sable' ? 0.85 : 0.45) * smooth(9500, 12000, r);
+      set(CR.ex.gain, EX_LV * M.brillo * calm * Math.pow(10, (-0.7 * num(DARK[a.body], 0)) / 20) * (0.3 + 0.7 * Math.min(1, 1.6 * work)), t, 0.08);
+    }
     let tail = null; // cola de AFTERGLOW: se arma la primera vez que hace falta
-    let mode = null, M = MODES.limpio, fxOn = false, fxOff = 0, tailOn = false, fadeV = 0, fadeT = 0, fadeW = 0, selV = 0;
+    const EX_LV = 5;
+    let mode = null, M = MODES.cinta, fxOn = false, fxOff = 0, tailOn = false, fadeV = 0, fadeT = 0, fadeW = 0, selV = 0;
     function mkTail() {
       const n = Math.floor(ctx.sampleRate * 1.5);
       const ir = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -2114,7 +2222,17 @@
             [FX.cross[0].gain, 0.5 - 0.5 * M.ancho], [FX.cross[1].gain, 0.5 - 0.5 * M.ancho],
           ]) set(p, v, t, tc);
         } else if (fxOn) fxOff = t + 1.5;
-        set(dry.gain, M.fx ? 0 : 1, t, tc);
+        if (M.cr) {
+          if (!crOn) { comp.connect(CR.in); engOut.connect(CR.exIn); crOn = true; }
+          crOff = 0;
+          for (const [p, v] of [
+            [CR.low.gain, M.graves], [CR.mud.gain, M.barro], [CR.pres.gain, M.pres], [CR.air.gain, M.aire],
+            [CR.same[0].gain, 0.5 + 0.5 * M.ancho], [CR.same[1].gain, 0.5 + 0.5 * M.ancho],
+            [CR.cross[0].gain, 0.5 - 0.5 * M.ancho], [CR.cross[1].gain, 0.5 - 0.5 * M.ancho],
+          ]) set(p, v, t, tc);
+        } else if (crOn) crOff = t + 1.5;
+        set(crOut.gain, M.cr ? Math.pow(10, M.nivel / 20) : 0, t, tc);
+        set(dry.gain, M.fx || M.cr ? 0 : 1, t, tc);
         set(wet.gain, M.fx ? Math.pow(10, M.nivel / 20) : 0, t, tc);
       }
       if (fxOff > 0 && t > fxOff) { // apagado del todo: no gasta
@@ -2122,6 +2240,13 @@
         if (tailOn) { tailOn = false; FX.post.disconnect(tail.conv); }
         fxOn = false;
         fxOff = 0;
+      }
+      if (crOff > 0 && t > crOff) {
+        comp.disconnect(CR.in); engOut.disconnect(CR.exIn);
+        if (hallOn) { hallOn = false; CR.air.disconnect(hall.pre); }
+        if (glassOn) { glassOn = false; CR.air.disconnect(glass.pre); }
+        crOn = false;
+        crOff = 0;
       }
       if (!fxOn) return;
       const st = NG.AUDIO_STATS;
@@ -2219,7 +2344,8 @@
     engOut.connect(revIn);
     engOut.connect(wallIn);
     // punto de escucha: en la cabina los tres filtros están planos
-    const camHi = filter('highshelf', 2600, 0.7, engOut, 0);
+    const def = filter('highshelf', 1300, 0.7, engOut, 0); // modos nítidos: aclara el motor propio si su voz es oscura
+    const camHi = filter('highshelf', 2600, 0.7, def, 0);
     const camPk = filter('peaking', 1150, 0.8, camHi, 0);
     const camLo = filter('lowshelf', 140, 0.7, camPk, 0);
     const warm = filter('lowshelf', 170, 0.7, camLo, 0);
@@ -2811,6 +2937,8 @@
     function update(a, dt, t) {
       dt = clamp(num(dt, 1 / 60), 0, 0.1);
       setMode(modeOf(a.filter, a.imageFilter), dt, t);
+      if (crOn) crisp(a, dt, t);
+      set(def.gain, M.cr ? M.def * num(DARK[a.body], 0) : 0, t, 0.12);
       const rpmMax = Math.max(6000, num(a.rpmMax, 12500));
       const rpm = clamp(num(a.rpm, 4000), 2500, rpmMax + 300);
       const thr = clamp(num(a.throttle, 0), 0, 1);
@@ -2910,7 +3038,7 @@
       const dl = clamp(num(a.wallL, 14), 1.5, 40);
       const dr = clamp(num(a.wallR, 14), 1.5, 40);
       const near = clamp(2.5 / dl + 2.5 / dr - 0.36, 0, 1); // 0 en el medio de la pista, ~0.6 pegado a una pared
-      set(revOut.gain, (0.14 + 0.07 * x * x) * (1 + 1.1 * loop + 0.5 * near) * space * (0.4 + 0.6 * env) * cam[7], t, 0.15);
+      set(revOut.gain, (0.14 + 0.07 * x * x) * (1 + 1.1 * loop + 0.5 * near) * space * (0.4 + 0.6 * env) * cam[7] * (M.cr ? M.lugar : 1), t, 0.15);
       for (let c = 0; c < 2; c++) {
         const d = c ? dr : dl;
         const w = walls[c];

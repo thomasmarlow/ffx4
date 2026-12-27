@@ -14,7 +14,7 @@
   const DEG = Math.PI / 180;
   const HOLD_MS = 400;
   const DEFAULTS = { auto: false, rangeDeg: 360, ffbGain: 0.5, volume: 0.6, music: 0.5, fov: 62, ffbInvert: false, rivals: 0.86, density: 24, speedFx: true,
-    filter: 'retro', audioFilter: 'auto', nextCarBtn: -1, v: 2 };      // nextCarBtn: botón del volante para pasar de auto (-1 = ninguno) · v: versión de los ajustes
+    filter: 'retro', audioFilter: 'limpio', nextCarBtn: -1, v: 3 };      // nextCarBtn: botón del volante para pasar de auto (-1 = ninguno) · v: versión de los ajustes
   const CAPTURE_MS = 10000;                     // cuánto espera el botón a asignar
   const STRONG_WHEEL = /g923|g920|g29|driving force|wheel/i;
   const WEAK_WHEEL = /logitech|046d/i;
@@ -181,11 +181,12 @@
     // v2: el filtro pasa a ser Broadcast '89 una sola vez; desde ahí manda lo que se elija
     const migrated = o.v >= 2;
     if (migrated && typeof o.filter === 'string') s.filter = o.filter;
-    if (typeof o.audioFilter === 'string') s.audioFilter = o.audioFilter;      // se valida contra NG.AUDIO_FILTERS
+    // v3: el modo de sonido pasa a CLEAN una sola vez (el anterior por defecto sonaba apagado)
+    if (o.v >= 3 && typeof o.audioFilter === 'string') s.audioFilter = o.audioFilter;      // se valida contra NG.AUDIO_FILTERS
     if (Number.isInteger(o.nextCarBtn) && o.nextCarBtn >= 0) s.nextCarBtn = o.nextCarBtn;
     if (typeof o.speedFx === 'boolean') s.speedFx = o.speedFx;
     if (typeof o.body === 'string') s.body = o.body;   // se valida contra NG.BODIES al armar el menú
-    if (!migrated) store.set(SETTINGS_KEY, s);
+    if (!(o.v >= 3)) store.set(SETTINGS_KEY, s);
     return s;
   }
 
