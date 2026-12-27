@@ -5,6 +5,10 @@
  * de plano (lomos, rolidos) y el borde levantado de un peralte. El director los pone donde no tapan ninguna
  * frenada, y cada candidata se valida con línea de vista real contra la cinta (visOK). `track.sight(k)` la mide.
  *
+ * Dificultad real de cada curva (sección 5): `vref(k)` es a cuánto pasa el auto del jugador (NG.CAR.limits) por la
+ * trazada viniendo de atrás (frenada y aceleración reales), y `nextZone(s)` / `zone(i)` dan las zonas de frenada con
+ * grado 1-3 y motivo. `vlim` sigue siendo el perfil prudente con que se diseña la pista (no cambió).
+ *
  * Dos espacios:
  *   - Mapa plano (x, z, th, kap): desarrollo intrínseco de la cinta. Física, rivales y paredes viven acá.
  *   - Mundo 3D (frame/embed): la misma cinta con terna T (adelante), R (derecha), U (arriba), que por muestra gira
@@ -31,7 +35,11 @@
   'use strict';
   const NG = (globalThis.NG = globalThis.NG || {});
 
-  const HALF_WIDTH = 7, WALL = 14, LINE_B = HALF_WIDTH - 1.3;
+  const HALF_WIDTH = 7, WALL = 14, LINE_IN = 1.3;      // nominales; la trazada queda a LINE_IN del borde
+  // ancho variable: medio ancho entre W_MIN y W_MAX, pendiente y curvatura acotadas; pared a medio ancho + RUNOFF
+  const W_MIN = 5, W_MAX = 10.5, W_SLOPE = 0.03, W_ACC = 0.0004, W_KAP = 0.72, RUNOFF = WALL - HALF_WIDTH;
+  // sección cóncava: BW = altura (m) del borde del asfalto sobre el eje; h(d) = BW·(d/hw)² y sigue recta afuera
+  const BOWL_MAX = 1.8, BOWL_EDGE = 0.26, BOWL_SLOPE = 0.012, BOWL_ACC = 0.00012;
   const MU = 1.55, AERO = 0.0030, VCAP = 96, G = 9.81, GN_MIN = 6, GN_MAX = 80, CREST_K = 0.5;
   // visibilidad: ojo y objetivo sobre la superficie, alcance, y márgenes con que la exige el generador
   const EYE_H = 0.75, TGT_H = 0.3, SIGHT_MAX = 500, VIS_T = 3.2, VIS_DROP = 0.06, VIS_HALF = 14, VIS_EYE = 0.6, VIS_TGT = 0.2;
@@ -89,6 +97,9 @@
     let X = F(), Z = F(), TH = F(), KAP = F();
     let PX = F(), PY = F(), PZ = F(), TX = F(), TY = F(), TZ = F(), RX = F(), RY = F(), RZ = F(), UX = F(), UY = F(), UZ = F();
     let KV = F(), TW = F(), LINE = F(), V = F(), PROV = F();
+    let HW = F(), BW = F();     // medio ancho del asfalto (plano) y concavidad de la sección (relieve)
+    // trazada: curvatura y largo de tramo; auto real: velocidad de curva, pasada de frenado y perfil final (vref)
+    let KLR = F(), SGR = F(), CVR = F(), VBK = F(), VC = F();
 
     let kF = 0;                 // última muestra plana generada
     let k3 = 0;                 // última muestra 3D confirmada
@@ -98,7 +109,8 @@
     let firstK = 0, lastK = 0;
 
     function reserve(hiK) {
-      const lo = Math.max(0, Math.min(firstK, k3 - BACK) - 4), need = hiK - lo + 1;
+      // (hacia atrás se conserva también lo que todavía miran el chequeo de visibilidad y el armado de zonas)
+      const lo = Math.max(0, Math.min(firstK, k3 - BACK, zScan - NS(2100)) - 4), need = hiK - lo + 1;
       if (need <= cap) return;
       let ncap = cap;
       while (ncap < need) ncap *= 2;
@@ -111,7 +123,8 @@
       X = grow(X); Z = grow(Z); TH = grow(TH); KAP = grow(KAP);
       PX = grow(PX); PY = grow(PY); PZ = grow(PZ); TX = grow(TX); TY = grow(TY); TZ = grow(TZ);
       RX = grow(RX); RY = grow(RY); RZ = grow(RZ); UX = grow(UX); UY = grow(UY); UZ = grow(UZ);
-      KV = grow(KV); TW = grow(TW); LINE = grow(LINE); V = grow(V); PROV = grow(PROV);
+      KV = grow(KV); TW = grow(TW); LINE = grow(LINE); V = grow(V); PROV = grow(PROV); HW = grow(HW); BW = grow(BW);
+      KLR = grow(KLR); SGR = grow(SGR); CVR = grow(CVR); VBK = grow(VBK); VC = grow(VC);
       cap = ncap; mask = nmask;
     }
 
@@ -275,14 +288,60 @@
       }
       return true;
     }
+    // ---------- ancho variable. HW = medio ancho del asfalto; la pared va a HW + RUNOFF.
+    // Cada figura elige un objetivo (nominal, garganta o explanada) y el ancho lo persigue con pendiente y
+    // "aceleración" acotadas (ley de raíz: llega exacto, sin escalones ni quiebres). Dos cotas por muestra:
+    // techo para que la pared de adentro no se pliegue en las curvas cerradas, y piso para no angostar justo
+    // donde se frena fuerte (curvas lentas a ancho nominal), las dos propagadas hacia atrás con la pendiente máxima.
+    const cW = new Float64Array(CMAX), cHi = new Float64Array(CMAX), cLo = new Float64Array(CMAX);
+    let wS = HALF_WIDTH, wV = 0, wTarget = HALF_WIDTH;      // estado confirmado
+    function widthPass(first) {
+      let kmax = 0;
+      for (let i = 0; i < cn; i++) { const a = Math.abs(cK[i]); if (a > kmax) kmax = a; }
+      // objetivo de la figura: la mitad de las veces sigue como venía (los tramos duran varias figuras)
+      let tgt = wTarget;
+      if (first) tgt = HALF_WIDTH;
+      else if (rnd() < 0.55) {
+        const u = rnd();
+        tgt = u < 0.42 ? HALF_WIDTH : u < 0.68 ? range(W_MIN, 6.1) : range(8.3, W_MAX);
+        if (tgt < HALF_WIDTH && kmax > 1 / 45) tgt = HALF_WIDTH;        // gargantas solo sin curvas lentas
+      }
+      for (let i = cn - 1; i >= 0; i--) {
+        const a = Math.abs(cK[i]);
+        let hi = a > 1e-4 ? W_KAP / a - RUNOFF : W_MAX, lo = a > 1 / 45 ? HALF_WIDTH : W_MIN;
+        if (hi > W_MAX) hi = W_MAX; if (hi < W_MIN) hi = W_MIN; if (lo > hi) lo = hi;
+        if (i < cn - 1) { if (cHi[i + 1] + W_SLOPE * ds < hi) hi = cHi[i + 1] + W_SLOPE * ds; if (cLo[i + 1] - W_SLOPE * ds > lo) lo = cLo[i + 1] - W_SLOPE * ds; }
+        cHi[i] = hi; cLo[i] = lo;
+      }
+      let w = wS, v = wV;
+      for (let i = 0; i < cn; i++) {
+        const t = tgt > cHi[i] ? cHi[i] : tgt < cLo[i] ? cLo[i] : tgt, e = t - w, ae = e < 0 ? -e : e;
+        let vd = Math.sqrt(2 * W_ACC * ae);
+        if (vd > W_SLOPE) vd = W_SLOPE;
+        if (vd > 0.4 * ae / ds) vd = 0.4 * ae / ds;
+        if (e < 0) vd = -vd;
+        let dv = vd - v;
+        const m = 1.6 * W_ACC * ds;
+        if (dv > m) dv = m; else if (dv < -m) dv = -m;
+        v += dv; w += v * ds;
+        // resguardo duro: la pared nunca más allá de 0.85 del radio
+        const a = Math.abs(cK[i]);
+        if (a > 1e-4 && w + RUNOFF > 0.85 / a) w = 0.85 / a - RUNOFF;
+        if (w < W_MIN) w = W_MIN; else if (w > W_MAX) w = W_MAX;
+        cW[i] = w;
+      }
+      sW = w; sWV = v; sWT = tgt;
+    }
+    let sW = HALF_WIDTH, sWV = 0, sWT = HALF_WIDTH;         // estado al final de la candidata
     function commitFlat() {
       reserve(kF + cn + 8);
       for (let i = 0; i < cn; i++) {
         const j = (kF + 1 + i) & mask;
-        KAP[j] = cK[i]; X[j] = cX[i]; Z[j] = cZ[i]; TH[j] = cT[i];
+        KAP[j] = cK[i]; X[j] = cX[i]; Z[j] = cZ[i]; TH[j] = cT[i]; HW[j] = cW[i];
       }
       kF += cn;
       fLastRamp = lastRamp;
+      wS = sW; wV = sWV; wTarget = sWT;
     }
     let prevFeat = null, nextArena = NS(range(1300, 2200));
     const flatStats = { retries: 0, forced: 0 };
@@ -309,13 +368,14 @@
           f();
         }
         if (flatOK()) {
+          widthPass(false);
           commitFlat();
           if (wantArena) nextArena = kF + NS(range(1500, 2500));
           return;
         }
         flatStats.retries++;
       }
-      begin(); safeFeature(); flatOK(); commitFlat();
+      begin(); safeFeature(); flatOK(); widthPass(false); commitFlat();
       flatStats.forced++;
     }
     function ensureFlat(k) { while (kF < k) genFeature(); }
@@ -338,17 +398,19 @@
     let nx = 0, ny = 1, nz = 0, gain = 0;     // faceta objetivo (normal fija en el mundo) y ganancia de peralte
     let hx = 1, hz = 0;                       // último rumbo horizontal válido
     let qRate = QRATE, kq = AQ_SOFT;          // rampa de kapV y frenado del cabeceo del tramo en curso
+    let bw = 0, bwV = 0, bwT = 0;             // concavidad de la sección: valor, pendiente y objetivo
+    let progBowl = -1;                        // objetivo de concavidad de la candidata (-1: sigue como viene)
     let buildKQ = AQ_SOFT;
-    const S0 = new Float64Array(24), S1 = new Float64Array(24);
+    const S0 = new Float64Array(28), S1 = new Float64Array(28);
     function save(S) {
       S[0] = px; S[1] = py; S[2] = pz; S[3] = tx; S[4] = ty; S[5] = tz; S[6] = rx; S[7] = ry; S[8] = rz;
       S[9] = ux; S[10] = uy; S[11] = uz; S[12] = q; S[13] = p; S[14] = nx; S[15] = ny; S[16] = nz; S[17] = gain;
-      S[18] = hx; S[19] = hz; S[20] = qRate; S[21] = kq;
+      S[18] = hx; S[19] = hz; S[20] = qRate; S[21] = kq; S[22] = bw; S[23] = bwV; S[24] = bwT;
     }
     function load(S) {
       px = S[0]; py = S[1]; pz = S[2]; tx = S[3]; ty = S[4]; tz = S[5]; rx = S[6]; ry = S[7]; rz = S[8];
       ux = S[9]; uy = S[10]; uz = S[11]; q = S[12]; p = S[13]; nx = S[14]; ny = S[15]; nz = S[16]; gain = S[17];
-      hx = S[18]; hz = S[19]; qRate = S[20]; kq = S[21];
+      hx = S[18]; hz = S[19]; qRate = S[20]; kq = S[21]; bw = S[22]; bwV = S[23]; bwT = S[24];
     }
 
     // programa de la candidata
@@ -425,7 +487,8 @@
     let simFail = 0, visOn = true, visSkip = 0;
     // hasta dónde validó frenadas la última sección aceptada (con su cola), y desde dónde mirar en esta
     let visDone = 0, visFrom = 0;
-    let noProbe = false;      // el sondeo lejano es un aviso, no un requisito: el último recurso lo ignora
+    let flatFrom = -1;        // desde qué muestra la cola simulada ya es un plano liso (nivel o techo, sin concavidad)
+    let noProbe = false;     // el sondeo lejano es un aviso, no un requisito: el último recurso lo ignora
 
     // Simula el programa desde S0 escribiendo las muestras k3+1.. en los buffers (quedan confirmadas solo si la
     // candidata se acepta). Con `strict` valida altura, distancia y la cola de vuelta a nivel.
@@ -433,6 +496,7 @@
       load(S0);
       const total = progN, maxI = strict ? total + TAILN : total;
       if (total < 1) { simFail = 3; return false; }
+      flatFrom = -1;
       let k = k3, si = -1, left = 0, kind = FACET, bq = 0, bp = 0, tail = false;
       simFail = 0;
       // banda de altura (si por un forzado arrancara afuera, vale todo lo que no se aleje más)
@@ -440,11 +504,13 @@
       for (let i = 0; i < maxI; i++) {
         if (i === total) {
           // cola: en el piso, volver a nivel (lo que garantiza la altura); en el techo, seguir en el techo
-          tail = true; kind = FACET;
+          // (y en los dos casos con la sección volviendo a plana: una sección cóncava tapa las curvas que vienen)
+          tail = true; kind = FACET; bwT = 0;
           if (progBase !== 1) { resolveFacet(0, 0); gain = GAIN0; qRate = QRATE; kq = AL; }
         } else if (!tail) {
           while (left === 0) {
             si++; left = stN[si]; kind = stKind[si];
+            if (kind !== KEEP && progBowl >= 0) bwT = progBowl;
             if (kind === KEEP) kind = FACET;           // sigue sobre la faceta que traía, sin tocar nada
             else if (kind === FACET) { qRate = stQR[si]; resolveFacet(stBeta[si], stGamma[si]); gain = stGain[si]; kq = stKQ[si]; }
             else {
@@ -534,7 +600,23 @@
         PX[j] = px; PY[j] = py; PZ[j] = pz; TX[j] = tx; TY[j] = ty; TZ[j] = tz;
         RX[j] = rx; RY[j] = ry; RZ[j] = rz; UX[j] = ux; UY[j] = uy; UZ[j] = uz;
         KV[j] = q; TW[j] = p;
+        // concavidad: persigue su objetivo con pendiente y "aceleración" acotadas; nunca más que BOWL_EDGE·ancho
+        {
+          const e = bwT - bw, ae = e < 0 ? -e : e;
+          let vd = Math.sqrt(2 * BOWL_ACC * ae);
+          if (vd > BOWL_SLOPE) vd = BOWL_SLOPE;
+          if (vd > 0.4 * ae / ds) vd = 0.4 * ae / ds;
+          if (e < 0) vd = -vd;
+          let dv = vd - bwV;
+          const m = 1.6 * BOWL_ACC * ds;
+          if (dv > m) dv = m; else if (dv < -m) dv = -m;
+          bwV += dv; bw += bwV * ds;
+          if (bw < 0 || (ae < 1e-4 && bwV < 1e-5 && bwV > -1e-5)) { bw = bwT; bwV = 0; }      // llega exacto
+          const bcap = BOWL_EDGE * HW[j];
+          BW[j] = bw < bcap ? bw : bcap;
+        }
         if (i === total - 1) save(S1);
+        if (tail && flatFrom < 0 && bw === 0 && q < 1e-7 && q > -1e-7 && p < 1e-7 && p > -1e-7 && (progBase === 1 ? uy < -0.999999 : uy > 0.999999)) flatFrom = k;
         // la cola tiene que caber con margen en la banda de altura y terminar a nivel: es lo que garantiza que
         // "volver a nivel" siempre sea una salida válida para la sección siguiente
         if (tail && (i === maxI - 1 ? ty > 0.06 || ty < -0.06 : py < yLo + 6 || py > yHi - 6)) { simFail = 1; return false; }
@@ -548,7 +630,8 @@
       // suficiente para pasarlo por arriba o por abajo
       let h = Math.hypot(tx, tz), cx = tx / h, cz = tz / h, x = px, z = pz;
       for (let n = 0; n < PROBEN; n++, k++) {
-        const a = 0.5 * (KAP[k & mask] + KAP[(k + 1) & mask]) * ds, ca = 1 - 0.5 * a * a, nx_ = cx * ca - cz * a, nz_ = cz * ca + cx * a;
+        // (cabeza abajo, la curva del mapa plano gira al revés en el mundo)
+        const a = (uy < 0 ? -0.5 : 0.5) * (KAP[k & mask] + KAP[(k + 1) & mask]) * ds, ca = 1 - 0.5 * a * a, nx_ = cx * ca - cz * a, nz_ = cz * ca + cx * a;
         h = ds / Math.hypot(cx + nx_, cz + nz_);
         x += (cx + nx_) * h; z += (cz + nz_) * h;
         h = 1 / Math.hypot(nx_, nz_); cx = nx_ * h; cz = nz_ * h;
@@ -568,14 +651,16 @@
     // ---------- visibilidad
     // ¿Se ve el eje en kt (a TGT_H de la superficie) desde el ojo en (ke, dE, EYE_H)? Lo tapa cualquier sección de
     // la cinta entre ambos que el rayo cruce por debajo de la superficie dentro del ancho (|d| < VIS_HALF).
-    let eyeH = EYE_H, tgtH = TGT_H, latMax = VIS_HALF;
-    function rayClear(ke, dE, kt, st) {
+    let eyeH = EYE_H, tgtH = TGT_H, latPad = 0, bowlK = 1;
+    function rayClear(ke, dE, kt, st, near) {
       let i = ke & mask;
-      const ex = PX[i] + dE * RX[i] + eyeH * UX[i], ey = PY[i] + dE * RY[i] + eyeH * UY[i], ez = PZ[i] + dE * RZ[i] + eyeH * UZ[i];
+      const eh = eyeH + (dE === 0 ? 0 : secH(BW[i], HW[i], dE));       // el ojo va sobre la superficie cóncava
+      const ex = PX[i] + dE * RX[i] + eh * UX[i], ey = PY[i] + dE * RY[i] + eh * UY[i], ez = PZ[i] + dE * RZ[i] + eh * UZ[i];
       i = kt & mask;
       const dx = PX[i] + tgtH * UX[i] - ex, dy = PY[i] + tgtH * UY[i] - ey, dz = PZ[i] + tgtH * UZ[i] - ez;
       if (dx * dx + dy * dy + dz * dz > SIGHT_MAX * SIGHT_MAX) return false;
-      for (let m = ke + 1; m < kt; m += st) {
+      const mEnd = near > 0 && ke + 1 + near < kt ? ke + 1 + near : kt;     // near: solo las secciones pegadas al ojo
+      for (let m = ke + 1; m < mEnd; m += st) {
         i = m & mask;
         const den = dx * TX[i] + dy * TY[i] + dz * TZ[i];
         if (den < 1e-9 && den > -1e-9) continue;
@@ -583,12 +668,22 @@
         const t = (wx * TX[i] + wy * TY[i] + wz * TZ[i]) / den;
         if (t <= 0 || t >= 1) continue;
         const qx = t * dx - wx, qy = t * dy - wy, qz = t * dz - wz;
-        const hh = qx * UX[i] + qy * UY[i] + qz * UZ[i];
-        if (hh >= -0.02 || hh < -40) continue;
-        const lat = qx * RX[i] + qy * RY[i] + qz * RZ[i];
-        if (lat < latMax && lat > -latMax) return false;
+        const hh = qx * UX[i] + qy * UY[i] + qz * UZ[i], b = BW[i];
+        if (b === 0 ? hh >= -0.02 : hh >= b * 4) continue;      // (ni la pared de la sección más cóncava llega ahí)
+        if (hh < -40) continue;
+        const lat = qx * RX[i] + qy * RY[i] + qz * RZ[i], lim = HW[i] + RUNOFF + latPad;
+        if (lat >= lim || lat <= -lim) continue;
+        if (b === 0 || hh < secH(b, HW[i], lat) * bowlK - 0.02) return false;
       }
       return true;
+    }
+    // altura de la sección a d del eje: parábola hasta el borde del asfalto y recta (misma pendiente) hasta la pared
+    function secH(b, hw, d) {
+      if (d < 0) d = -d;
+      return d <= hw ? b * d * d / (hw * hw) : b * (2 * d / hw - 1);
+    }
+    function secS(b, hw, d) {
+      return d > hw ? 2 * b / hw : d < -hw ? -2 * b / hw : 2 * b * d / (hw * hw);
     }
     // metros de pista visibles de corrido hacia adelante desde la muestra k (ojo al centro). Solo para tests.
     function sight(k) {
@@ -624,7 +719,8 @@
     function speedWindow(VW, kvEnd) {
       let v = VCAP;
       for (let k = ctxHi; k >= ctxLo; k--) {
-        const o = k - k3 + BACK, kv = k <= kvEnd ? KV[k & mask] : 0, vl = latLimit(CKL[o], kv);
+        const o = k - k3 + BACK, j = k & mask, kv = k <= kvEnd ? KV[j] : 0;
+        const vl = latLimit(CKL[o], kv, k <= kvEnd && k <= lineFinal ? secS(BW[j], HW[j], LINE[j]) : 0);
         if (k === ctxHi) v = vl;
         else {
           let gn = G + (kv < 0 ? CREST_K * kv : kv) * v * v;
@@ -657,21 +753,38 @@
         // El ojo recorre la ventana (de lo más lejano, que es lo que más falla, a lo más cercano) y mira la
         // entrada, dos puntos intermedios y el vértice. Con el ojo y el objetivo MÁS BAJOS que la regla (margen:
         // lo que pasa raspando con 0.75/0.3 acá no pasa, y un tapón angosto no se escapa entre dos muestras).
-        const st = Math.max(4, Math.ceil((kb - ke) / 20)), k1 = kt + Math.round((ka - kt) / 3), k2 = kt + Math.round(2 * (ka - kt) / 3);
-        // (la cinta es suave: con ese margen de altura alcanza con mirar una sección tapadora cada 8 m)
-        eyeH = VIS_EYE; tgtH = VIS_TGT; latMax = VIS_HALF + 1;
-        let ok = true;
-        for (let eye = ke; ok; eye += st) {
-          if (eye > kb) eye = kb;
-          ok = rayClear(eye, 0, ka, 4) && rayClear(eye, 0, kt, 4) && rayClear(eye, 0, k1, 4) && rayClear(eye, 0, k2, 4) &&
-            rayClear(eye, 4, ka, 4) && rayClear(eye, -4, ka, 4) && rayClear(eye, 4, kt, 4) && rayClear(eye, -4, kt, 4) &&
-            rayClear(eye, 4, k1, 4) && rayClear(eye, -4, k1, 4) && rayClear(eye, 4, k2, 4) && rayClear(eye, -4, k2, 4);
-          if (eye === kb) break;
-        }
-        eyeH = EYE_H; tgtH = TGT_H; latMax = VIS_HALF;
-        if (!ok) return false;
+        // (si toda la ventana cae donde la cola ya es un plano liso, no hay nada que pueda tapar)
+        if (flatFrom >= 0 && ke >= flatFrom) continue;
+        if (zoneRays(ke, kb, kt, ka) >= 0) return false;
       }
       return true;
+    }
+    // Rayos de una frenada: -1 si se ve todo, o el ojo desde el que algo no se ve.
+    // Secciones tapadoras de a una: mirando a través de una horquilla el rayo cruza la cinta casi de costado y
+    // lo que tapa (el borde de un tramo rolando, de una sección cóncava) puede ser una sola muestra.
+    function zoneRays(ke, kb, kt, ka) {
+      const st = Math.max(4, Math.ceil((kb - ke) / 16)), k1 = kt + Math.round((ka - kt) / 3), k2 = kt + Math.round(2 * (ka - kt) / 3);
+      eyeH = VIS_EYE; tgtH = VIS_TGT; latPad = 1; bowlK = 1.25;
+      let bad = -1;
+      for (let eye = ke; bad < 0; eye += st) {
+        if (eye > kb) eye = kb;
+        if (!(rayClear(eye, 0, ka, 2) && rayClear(eye, 0, kt, 2) && rayClear(eye, 0, k1, 2) && rayClear(eye, 0, k2, 2) &&
+          rayClear(eye, 4, ka, 2) && rayClear(eye, -4, ka, 2) && rayClear(eye, 4, kt, 2) && rayClear(eye, -4, kt, 2) &&
+          rayClear(eye, 4, k1, 2) && rayClear(eye, -4, k1, 2) && rayClear(eye, 4, k2, 2) && rayClear(eye, -4, k2, 2))) bad = eye;
+        if (eye === kb) break;
+      }
+      // Campo cercano, ojo por ojo: dentro de una curva cerrada el rayo sale casi de costado y lo puede tapar
+      // el escape de adentro apenas inclinado, durante una o dos muestras del ojo nada más.
+      // (solo donde de verdad se mira de costado: el vértice a más de ~45° del rumbo del ojo)
+      const ia = ka & mask, ax = PX[ia], ay = PY[ia], az = PZ[ia];
+      for (let eye = ke; bad < 0 && eye <= kb; eye++) {
+        const i = eye & mask, dx = ax - PX[i], dy = ay - PY[i], dz = az - PZ[i], al = dx * TX[i] + dy * TY[i] + dz * TZ[i];
+        if (al > 0 && al * al > 0.5 * (dx * dx + dy * dy + dz * dz)) continue;
+        if (!(rayClear(eye, 0, ka, 1, 20) && rayClear(eye, 4, ka, 1, 20) && rayClear(eye, -4, ka, 1, 20) &&
+          rayClear(eye, 0, kt, 1, 20) && rayClear(eye, 4, kt, 1, 20) && rayClear(eye, -4, kt, 1, 20))) bad = eye;
+      }
+      eyeH = EYE_H; tgtH = TGT_H; latPad = 0; bowlK = 1;
+      return bad;
     }
 
     // ---------- director
@@ -707,7 +820,7 @@
     // arma la movida `id` desde la muestra k3. maxN acota el largo (hay una arena cerca). Devuelve false si no aplica.
     let curId = 0;
     function build(id, maxN, need) {
-      curId = id; progAlias = -1;
+      curId = id; progAlias = -1; progBowl = id === M_LEVEL ? 0 : -1;
       nSt = 0; progN = 0; progBase = base; progEvent = 0; progCeil = 0;
       buildKQ = id === M_HILL ? AQ_MID : id === M_LEVEL || (id >= M_LOOP && id !== M_KEEP) ? AL : AQ_SOFT;
       const y = S0[1], upright = S0[10] > 0.95 && Math.abs(S0[4]) < 0.2;
@@ -1071,6 +1184,9 @@
         if (ceilLeft > 0) {
           cand(M_CEIL_HOLD, 3);
           if (hostAt >= 0 && hostAt <= NS(230)) cand(M_CEIL_LOOP, 6);
+          // (las salidas siempre a mano: si seguir en el techo choca más adelante, que pueda bajar a tiempo)
+          cand(M_OUT_ROLL, 0.6);
+          if (halfAt >= 0) cand(M_OUT_HALF, 0.8);
         } else {
           cand(M_OUT_ROLL, 2);
           if (halfAt >= 0) cand(M_OUT_HALF, 3);
@@ -1103,6 +1219,14 @@
         nCand--; candId[c] = candId[nCand]; candW[c] = candW[nCand];
         stats3.tried[id]++;
         if (!build(id, maxN, need) || progN < 24) continue;
+        // Concavidad de la sección para este tramo. El borde levantado tapa lo que se mira cruzando una curva,
+        // así que el medio caño va donde no hay frenadas a la vista; en el resto, nada o apenas insinuado (y
+        // la validación de visibilidad, que conoce la sección, tiene la última palabra).
+        if (id !== M_KEEP && id !== M_CEIL_HOLD) {
+          const u = rnd3(), open = freeLen(preB) >= progN - preB;
+          progBowl = open ? (u < 0.4 ? 0 : u < 0.7 ? r3(0.1, 0.35) : u < 0.9 ? r3(0.4, 0.9) : r3(1.1, BOWL_MAX))
+            : (u < 0.75 ? 0 : r3(0.08, 0.25));
+        }
         stats3.built[id]++;
         if (simulate(true)) { accept(id); return; }
         if (simFail === 1) stats3.failAlt++; else if (simFail === 2) stats3.failClear++; else if (simFail === 4) stats3.failVis++; else stats3.failReq++;
@@ -1127,7 +1251,7 @@
         // (misma geometría que ya se validó: solo hace falta mirar las frenadas nuevas, más allá de visDone)
         preB = 0;
         if (base === 1) {
-          nSt = 0; progN = 0; progBase = 1; progEvent = 0; progCeil = 0; buildKQ = AL; curId = M_CEIL_HOLD; progAlias = -1;
+          nSt = 0; progN = 0; progBase = 1; progEvent = 0; progCeil = 0; buildKQ = AL; curId = M_CEIL_HOLD; progAlias = -1; progBowl = 0;
           facet(NS(200), 0, Math.PI, S0[17]);
           visFrom = visDone;
           const ok = simulate(true);
@@ -1154,7 +1278,30 @@
         }
       }
       cthr2 = CTHR * CTHR; noProbe = false;
-      for (let vp = visFail ? 1 : 0; vp < 2; vp++) {
+      // Esquivar viendo: laderas (se entra en compresión, se sale cuesta abajo), primero para el lado que pide
+      // la altura y después para el otro. Solo desde el piso.
+      if (base === 0) {
+        for (let t = 0; t < 14; t++) {
+          if (!build(M_HILL, SECN, (t < 9) === (need >= 0) ? 1 : -1) || progN < 24) continue;
+          progBowl = 0;
+          if (simulate(true)) { stats3.escapes++; accept(progAlias >= 0 ? progAlias : M_HILL); return; }
+        }
+      }
+      // Encerrada (pasa sobre todo en el techo, donde no hay cómo esquivar viendo): antes que dejar una frenada a
+      // ciegas se acepta un cruce más justo con otra parte de la pista, que es solo visual.
+      for (let pass = 2; pass < ESC_THR.length; pass++) {
+        noProbe = true; preB = 0; cthr2 = ESC_THR[pass] * ESC_THR[pass];
+        if (base === 1) {
+          nSt = 0; progN = 0; progBase = 1; progEvent = 0; progCeil = 0; buildKQ = AL; curId = M_CEIL_HOLD; progAlias = -1; progBowl = 0;
+          facet(NS(200), 0, Math.PI, S0[17]);
+          visFrom = visDone;
+        } else { build(M_LEVEL, SECN, need); visFrom = visDone; }
+        const ok = simulate(true);
+        visFrom = 0;
+        if (ok) { cthr2 = CTHR * CTHR; noProbe = false; stats3.relaxed++; accept(base === 1 ? M_CEIL_HOLD : M_LEVEL); return; }
+      }
+      cthr2 = CTHR * CTHR; noProbe = false; preB = pre0;
+      for (let vp = 1; vp < 2; vp++) {
         if (vp === 1) { visOn = false; preB = 0; stats3.visForced++; }
         // (con visibilidad solo la vuelta normal; sin ella, de a dos umbrales: acota el costo del peor caso)
         for (let pass = 0; pass < (vp ? ESC_THR.length : 1); pass += vp ? 2 : 1) {
@@ -1163,7 +1310,7 @@
           build(M_LEVEL, SECN, need);
           if (simulate(true)) { cthr2 = CTHR * CTHR; if (pass) stats3.escapes++; accept(M_LEVEL); return; }
           for (let t = 0; t < 16; t++) {
-            nSt = 0; progN = 0; progBase = 0; progEvent = 0; progCeil = 0; buildKQ = AL; progAlias = -1;
+            nSt = 0; progN = 0; progBase = 0; progEvent = 0; progCeil = 0; buildKQ = AL; progAlias = -1; progBowl = 0;
             const n = NS(t < 8 ? 240 : 460);
             facet(n, beta0(0, n) + ((t & 1) === (need < 0 ? 1 : 0) ? 0 : Math.PI), 0.3 + 0.22 * ((t & 7) >> 1), GAIN0);
             facet(NS(80), 0, 0, GAIN0);
@@ -1185,7 +1332,7 @@
     const gX = new Float64Array(NL), gZ = new Float64Array(NL), nX = new Float64Array(NL), nZ = new Float64Array(NL);
     const H0 = new Float64Array(NL), H1 = new Float64Array(NL), H2 = new Float64Array(NL), GG = new Float64Array(NL);
     const D0 = new Float64Array(NL), L1 = new Float64Array(NL), L2 = new Float64Array(NL), YY = new Float64Array(NL), DD = new Float64Array(NL);
-    const DX = new Float64Array(NL), ZU = new Float64Array(NL), ZL = new Float64Array(NL), RR = new Float64Array(NL);
+    const DX = new Float64Array(NL), ZU = new Float64Array(NL), ZL = new Float64Array(NL), RR = new Float64Array(NL), BB = new Float64Array(NL);
     const lineStats = { iters: 0, solves: 0, maxIters: 0, capped: 0 };
     let lineEnd = 0;        // hasta dónde hay solución provisional (PROV)
 
@@ -1219,9 +1366,9 @@
       H0[N - 1] += LINE_PIN; H0[N - 2] += LINE_PIN;
       // QP con cotas |d| < LINE_B por punto interior primal-dual (cada paso es un sistema pentadiagonal).
       // Arranque: la solución provisional anterior metida un poco hacia adentro.
-      const B = LINE_B, start = B - 0.06;
+      // La cota va con el ancho de cada muestra: |d| < medio ancho - LINE_IN.
       for (let i = 0; i < N; i++) {
-        const k = a + i, c = k <= lineEnd ? PROV[k & mask] : 0;
+        const k = a + i, c = k <= lineEnd ? PROV[k & mask] : 0, start = (BB[i] = HW[k & mask] - LINE_IN) - 0.06;
         DD[i] = c > start ? start : c < -start ? -start : c;
         ZU[i] = 1e-3; ZL[i] = 1e-3;
       }
@@ -1239,14 +1386,14 @@
           RR[i] = r;
           const rd = r + ZU[i] - ZL[i];
           if (rd > rmax) rmax = rd; else if (-rd > rmax) rmax = -rd;
-          comp += ZU[i] * (B - v) + ZL[i] * (B + v);
+          comp += ZU[i] * (BB[i] - v) + ZL[i] * (BB[i] + v);
         }
         comp /= 2 * N;
         if (comp < 1e-10 && rmax < 1e-9) break;
         const mu = 0.12 * comp;
         // (H + zu/su + zl/sl) dx = -(H d + G) - mu/su + mu/sl      (LDLt pentadiagonal)
         for (let i = 0; i < N; i++) {
-          const su = B - DD[i], sl = B + DD[i];
+          const su = BB[i] - DD[i], sl = BB[i] + DD[i];
           const l2 = i >= 2 ? H2[i - 2] / D0[i - 2] : 0;
           const l1 = i >= 1 ? (H1[i - 1] - (i >= 2 ? l2 * D0[i - 2] * L1[i - 1] : 0)) / D0[i - 1] : 0;
           let dg = H0[i] + ZU[i] / su + ZL[i] / sl;
@@ -1267,7 +1414,7 @@
         // paso: fracción al borde, el mismo para primal y dual
         let t = 1;
         for (let i = 0; i < N; i++) {
-          const dx = DX[i], su = B - DD[i], sl = B + DD[i];
+          const dx = DX[i], su = BB[i] - DD[i], sl = BB[i] + DD[i];
           const dzu = (mu - ZU[i] * su + ZU[i] * dx) / su, dzl = (mu - ZL[i] * sl - ZL[i] * dx) / sl;
           YY[i] = dzu; RR[i] = dzl;
           if (dx > 0) { if (dx * t > 0.99 * su) t = 0.99 * su / dx; } else if (-dx * t > 0.99 * sl) t = -0.99 * sl / dx;
@@ -1282,7 +1429,7 @@
       for (let i = 0; i < N; i++) {
         const j = (a + i) & mask, v = DD[i];
         PROV[j] = v;
-        if (i < STEP) LINE[j] = v > LINE_B ? LINE_B : v < -LINE_B ? -LINE_B : v;
+        if (i < STEP) LINE[j] = v > BB[i] ? BB[i] : v < -BB[i] ? -BB[i] : v;
       }
       lineEnd = b;
       lineFinal += STEP;
@@ -1292,19 +1439,24 @@
     // 4) VELOCIDAD sobre la trazada
     // =====================================================================================================
     // v máxima con v²·|kap| = MU·(clamp(G + kv·v², GN_MIN, GN_MAX) + AERO·v²)
-    function latLimit(kap, kv) {
+    // sl: pendiente lateral de la sección donde pasa la trazada (dh/dd). En sección cóncava la gravedad (que va
+    // hacia la pista) empuja hacia el eje con gN·sl: ayuda si el auto va por afuera de la curva y resta si va
+    // por adentro. Entra como un agarre efectivo MU + b sobre gN, con b = -signo(kap)·sl.
+    function latLimit(kap, kv, sl) {
       if (kv < 0) kv *= CREST_K;
-      const e = (kap < 0 ? -kap : kap) - MU * AERO;
+      let b = kap < 0 ? sl : -sl;
+      if (b > 0.4) b = 0.4; else if (b < -0.4) b = -0.4;
+      const M = MU + b, e = (kap < 0 ? -kap : kap) - MU * AERO;
       if (e <= 0) return VCAP;
-      const den = e - MU * kv;
+      const den = e - M * kv;
       let v;
       if (kv >= 0) {
-        const vc = Math.sqrt(GN_MAX * MU / e);
-        v = den > 0 ? Math.sqrt(MU * G / den) : vc;
+        const vc = Math.sqrt(GN_MAX * M / e);
+        v = den > 0 ? Math.sqrt(M * G / den) : vc;
         if (vc < v) v = vc;
       } else {
-        const vf = Math.sqrt(GN_MIN * MU / e);
-        v = Math.sqrt(MU * G / den);
+        const vf = Math.sqrt(GN_MIN * M / e);
+        v = Math.sqrt(M * G / den);
         if (vf > v) v = vf;
       }
       return v < VCAP ? v : VCAP;
@@ -1324,7 +1476,7 @@
         const ax = x1 - x0, az = z1 - z0, bx = x2 - x1, bz = z2 - z1;
         const la = Math.sqrt(ax * ax + az * az), lb = Math.sqrt(bx * bx + bz * bz), cx = x2 - x0, cz = z2 - z0;
         const kl = 2 * (ax * bz - az * bx) / (la * lb * Math.sqrt(cx * cx + cz * cz));
-        const kv = KV[k & mask], vl = latLimit(kl, kv);
+        const kv = KV[k & mask], vl = latLimit(kl, kv, secS(BW[k & mask], HW[k & mask], LINE[k & mask]));
         if (k === top) v = vl;
         else {
           let gn = G + (kv < 0 ? CREST_K * kv : kv) * v * v;
@@ -1333,11 +1485,178 @@
           const vb = Math.sqrt(v * v + 2 * ab * lb);
           v = vl < vb ? vl : vb;
         }
-        V[k & mask] = v;
+        V[k & mask] = v; KLR[k & mask] = kl; SGR[k & mask] = lb;
         x2 = x1; z2 = z1; x1 = x0; z1 = z0;
       }
       vDone = top - SETTLE > vDone ? top - SETTLE : vDone;
     }
+
+    // =====================================================================================================
+    // 5) AUTO REAL: a cuánto se llega de verdad a cada curva, y zonas de frenada con grado
+    // =====================================================================================================
+    // `vlim` (arriba) es el perfil prudente con que se diseña la pista (y con el que se garantiza la visibilidad).
+    // Esto es otra cosa: el perfil del auto del jugador sobre la misma trazada, con sus límites reales
+    // (NG.CAR.limits de physics.js: lat(v), brake(v), accel(v); si no está, una envolvente parecida): velocidad
+    // de curva, pasada hacia atrás con su frenada y pasada hacia adelante con su aceleración. `vref(k)` es a
+    // cuánto pasa por k un auto al límite que viene de la sección anterior; las zonas de frenada salen de ahí.
+    const VTN = 151, LATc = new Float64Array(VTN), BRKc = new Float64Array(VTN), ACCc = new Float64Array(VTN);
+    let VMAXc = VCAP, comboB = 1, muGc = 2, carSrc = 'modelo';
+    (function loadCar() {
+      const L = (NG.CAR && NG.CAR.limits) || null, ok = !!L && L.vmax > 60 && L.vmax < 145;
+      if (ok) { VMAXc = L.vmax; carSrc = 'NG.CAR.limits'; }
+      const old = { lat: v => 1.83 * (G + AERO * v * v), brake: v => 1.2 * (1.395 * (G + AERO * v * v) + 0.00098 * v * v),
+        accel: v => Math.min(10 + 0.0022 * v * v, 650000 / (800 * Math.max(v, 3))) - 0.00098 * v * v };
+      const get = (f, u, lo) => { let y = NaN; if (ok && typeof L[f] === 'function') y = L[f](u); return Number.isFinite(y) && y > lo ? y : old[f](u); };
+      const fill = (T, f, lo) => {          // cada 1 m/s, suavizado ±3 m/s (la aceleración real tiene dientes por las marchas)
+        for (let i = 0; i < VTN; i++) {
+          let sum = 0;
+          for (let j = -3; j <= 3; j++) sum += get(f, Math.min(Math.max(i + j, 8), VMAXc), lo);
+          T[i] = sum / 7;
+        }
+      };
+      fill(LATc, 'lat', 3); fill(BRKc, 'brake', 3); fill(ACCc, 'accel', -20);
+      muGc = LATc[20] / (G + AERO * 400);
+      comboB = ok && L.comboBrake > 0.2 && L.comboBrake <= 1 ? L.comboBrake : 1;
+    })();
+    function tabc(T, v) { const u = v < 0 ? 0 : v > VTN - 2 ? VTN - 2 : v, i = Math.floor(u); return T[i] + (T[i + 1] - T[i]) * (u - i); }
+    // lo que puede doblar a v: neumáticos + lo que aprieta de más una compresión + lo que empuja la sección cóncava
+    function latCar(v, kv, b) {
+      let gn = G + kv * v * v;
+      gn = gn < GN_MIN ? GN_MIN : gn > GN_MAX ? GN_MAX : gn;
+      return tabc(LATc, v) + muGc * (gn - G) + b * gn;
+    }
+    function cornerCar(k) {
+      const j = k & mask, kl = KLR[j], ak = kl < 0 ? -kl : kl;
+      let kv = KV[j]; if (kv < 0) kv *= CREST_K;
+      let b = secS(BW[j], HW[j], LINE[j]); b = kl < 0 ? b : -b; b = b > 0.4 ? 0.4 : b < -0.4 ? -0.4 : b;
+      if (latCar(VMAXc, kv, b) >= ak * VMAXc * VMAXc) return VMAXc;
+      let lo = 4, hi = VMAXc;
+      for (let q = 0; q < 14; q++) { const m = 0.5 * (lo + hi); if (latCar(m, kv, b) < ak * m * m) hi = m; else lo = m; }
+      return lo;
+    }
+    let cCorn = 0, cBack = 0, cFwd = 0, zScan = 2;
+    const CSET = NS(400);      // lo que tarda en converger la pasada de frenado del auto real
+    // zonas de frenada: anillo de objetos reutilizados
+    const ZN = 256, zones = [];
+    for (let i = 0; i < ZN; i++) zones.push({ i: -1, kBrake: 0, kTurn: 0, kApex: 0, kExit: 0, sBrake: 0, sTurn: 0, sApex: 0, sExit: 0, dir: 0,
+      grade: 0, vIn: 0, vApex: 0, loss: 0, dist: 0, time: 0, seen: 0, score: 0, flags: 0, motivo: '' });
+    let zCount = 0, zPrevApex = -1e9, zHint = 0;
+    const Z_NARROW = 1, Z_CHAIN = 2, Z_CREST = 4, Z_DOWN = 8, Z_CAMBER = 16, Z_BLIND = 32, Z_LIFT = 64;
+    function carPass() {
+      const top = vDone;
+      if (top < CSET + 8) return;
+      for (let k = cCorn + 1; k <= top; k++) CVR[k & mask] = cornerCar(k);
+      cCorn = top;
+      // hacia atrás con la frenada del auto (frenando y doblando a la vez le queda comboB de la frenada)
+      let v = CVR[top & mask];
+      for (let k = top; k > cBack; k--) {
+        const j = k & mask, vc = CVR[j];
+        if (k < top) {
+          let kv = KV[j]; if (kv < 0) kv *= CREST_K;
+          let gn = G + kv * v * v; gn = gn < GN_MIN ? GN_MIN : gn > GN_MAX ? GN_MAX : gn;
+          let ab = tabc(BRKc, v) + muGc * (gn - G); if (ab < 4) ab = 4;      // un lomo descarga: frena menos
+          const u = v * v / (vc * vc), vb = Math.sqrt(v * v + 2 * SGR[j] * ab * (1 - (1 - comboB) * (u < 1 ? u : 1)));
+          v = vc < vb ? vc : vb;
+        }
+        VBK[j] = v;
+      }
+      const nb = top - CSET;
+      // hacia adelante con su aceleración (lo que sobra de agarre después de doblar)
+      v = cFwd > 0 ? VC[cFwd & mask] : VBK[1 & mask];
+      if (cFwd === 0) { VC[0] = v; }
+      for (let k = cFwd + 1; k <= nb; k++) {
+        const j = k & mask, jp = (k - 1) & mask, vc = CVR[jp];
+        let u = v * v / (vc * vc); u = u < 1 ? Math.sqrt(1 - u * u) : 0;
+        const a = tabc(ACCc, v), v2 = v * v + 2 * SGR[jp] * (a > 0 ? a * u : a);
+        let vf = v2 > 1 ? Math.sqrt(v2) : 1;
+        if (vf > VBK[j]) vf = VBK[j];
+        VC[j] = v = vf;
+      }
+      cBack = cFwd = nb;
+      scanZones();
+    }
+    function scanZones() {
+      // un mínimo local de vref es un vértice; la frenada empieza donde vref empezó a bajar
+      const hi = cFwd - NS(320);
+      for (let ka = zScan; ka <= hi; ka++) {
+        const va = VC[ka & mask];
+        if (!(va < VC[(ka - 1) & mask] && va <= VC[(ka + 1) & mask])) continue;
+        let kb = ka;
+        const lim = Math.max(1, ka - NS(700));
+        while (kb > lim && VC[(kb - 1) & mask] > VC[kb & mask]) kb--;
+        // dentro de esa bajada, la frenada de verdad empieza donde hay que frenar fuerte (> 30 % de lo que frena el
+        // auto). Una curva que se cierra de a poco se hace levantando: solo es zona (grado 1) si pierde mucho.
+        const k00 = kb, v00 = VC[kb & mask];
+        let hard = false;
+        for (; kb < ka; kb++) {
+          const j = kb & mask, v0 = VC[j], v1 = VC[(kb + 1) & mask];
+          if ((v0 * v0 - v1 * v1) / (2 * SGR[j]) > 0.3 * tabc(BRKc, v0)) { hard = true; break; }
+        }
+        if (!hard) {
+          if (1 - va / v00 < 0.15) continue;
+          kb = k00;
+          while (kb < ka && VC[kb & mask] > 0.97 * v00) kb++;
+        }
+        const vi = VC[kb & mask], loss = 1 - va / vi;
+        if (loss < 0.07 || vi - va < 2) continue;                 // a fondo o levantando apenas: no es zona
+        const kl = KLR[ka & mask], dir = (kl !== 0 ? kl : KAP[ka & mask]) < 0 ? -1 : 1, ak = Math.abs(kl);
+        let kt = ka, kx = ka;
+        while (kt > kb && KLR[(kt - 1) & mask] * dir > 0.35 * ak) kt--;
+        while (kx < ka + NS(300) && KLR[(kx + 1) & mask] * dir > 0.3 * ak && VC[(kx + 1) & mask] >= VC[kx & mask] - 1e-9) kx++;
+        let dist = 0, time = 0, kvMin = 0, tyS = 0, twS = 0;
+        for (let k = kb; k < ka; k++) {
+          const j = k & mask;
+          dist += SGR[j]; time += SGR[j] / VC[j]; tyS += TY[j];
+          if (KV[j] < kvMin) kvMin = KV[j];
+        }
+        let hwMin = 99;
+        for (let k = kb; k <= kx; k++) twS += TW[k & mask] * ds;
+        for (let k = ka; k <= kx + NS(30); k++) if (HW[k & mask] < hwMin) hwMin = HW[k & mask];
+        // lo que agrava
+        let flags = 0, score = loss;
+        const hwIn = HW[kb & mask];
+        // (la pista se cierra hacia la salida, o es directamente una garganta)
+        if (hwMin < 5.8 || hwMin < hwIn - 1) { flags |= Z_NARROW; score += hwMin < 5.4 || hwMin < hwIn - 2.2 ? 0.1 : 0.06; }
+        let tGap = 0;
+        for (let k = kb - 1; k > zPrevApex && tGap < 1.6; k--) tGap += SGR[k & mask] / VC[k & mask];
+        if (tGap < 1.6) { flags |= Z_CHAIN; score += 0.06; }
+        if (kvMin < -0.0012) { flags |= Z_CREST; score += 0.07; }
+        if (ka > kb && tyS / (ka - kb) < -0.2) { flags |= Z_DOWN; score += 0.03; }
+        if (twS > 0.25 || twS < -0.25 || Math.abs(BW[kx & mask] - BW[kb & mask]) > 0.25) { flags |= Z_CAMBER; score += 0.05; }
+        // cuánto antes de frenar se ve la curva (ojo al centro, cada ~20 m; se deja de medir a los 3 s)
+        let seen = 0, ke = kb;
+        for (; ke > 1 && seen < 3; ke -= 10) {
+          const ex = PX[ka & mask] - PX[ke & mask], ey = PY[ka & mask] - PY[ke & mask], ez = PZ[ka & mask] - PZ[ke & mask];
+          if (ex * ex + ey * ey + ez * ez > (SIGHT_MAX - 5) * (SIGHT_MAX - 5)) { seen = 3; break; }   // más lejos no se mide: no es tapada
+          if (!(rayClear(ke, 0, ka, 3) && rayClear(ke, 0, kt, 3))) break;
+          seen += 10 * ds / VC[ke & mask];
+        }
+        if (seen > 3) seen = 3;
+        if (seen < 2.4) { flags |= Z_BLIND; score += 0.1; }
+        const z = zones[zCount & (ZN - 1)];
+        z.i = zCount; z.kBrake = kb; z.kTurn = kt; z.kApex = ka; z.kExit = kx;
+        z.sBrake = kb * ds; z.sTurn = kt * ds; z.sApex = ka * ds; z.sExit = kx * ds;
+        z.dir = dir; z.vIn = vi; z.vApex = va; z.loss = loss; z.dist = dist; z.time = time; z.seen = seen; z.score = score; z.flags = flags;
+        if (!hard) flags |= Z_LIFT;
+        z.flags = flags;
+        z.grade = !hard ? 1 : score >= 0.52 ? 3 : score >= 0.3 ? 2 : 1;
+        z.motivo = (hard ? '' : 'se cierra de a poco (levantando): ') + 'pierde ' + Math.round(loss * 100) + '% (' + Math.round(vi * 3.6) + '>' + Math.round(va * 3.6) + ' km/h) en ' + Math.round(dist) + ' m' +
+          (flags & Z_NARROW ? ' · salida angosta' : '') + (flags & Z_CHAIN ? ' · encadenada' : '') + (flags & Z_CREST ? ' · sobre lomo' : '') +
+          (flags & Z_DOWN ? ' · en bajada' : '') + (flags & Z_CAMBER ? ' · cambia el peralte' : '') + (flags & Z_BLIND ? ' · ciega' : '');
+        zCount++; zPrevApex = ka;
+      }
+      if (hi + 1 > zScan) zScan = hi + 1;
+    }
+    // primera zona cuyo vértice está en s o más adelante (null si todavía no hay); no la modifiques
+    function nextZone(s) {
+      const lo = zCount > ZN ? zCount - ZN : 0;
+      if (zHint < lo) zHint = lo;
+      if (zHint > zCount) zHint = zCount;
+      while (zHint > lo && zones[(zHint - 1) & (ZN - 1)].sApex >= s) zHint--;
+      while (zHint < zCount && zones[zHint & (ZN - 1)].sApex < s) zHint++;
+      return zHint < zCount ? zones[zHint & (ZN - 1)] : null;
+    }
+    function zone(i) { return i >= 0 && i < zCount && i >= zCount - ZN ? zones[i & (ZN - 1)] : null; }
 
     // =====================================================================================================
     // API
@@ -1357,12 +1676,12 @@
         if (t1 - t0 - tLine > prof.relief) { prof.relief = t1 - t0 - tLine; prof.reliefVis = tVis; prof.reliefSims = nSim; }
         if (tl0 + tLine > prof.line) prof.line = tl0 + tLine;
         t0 = t1;
-        speedPass();
+        speedPass(); carPass();
         t1 = performance.now(); if (t1 - t0 > prof.speed) prof.speed = t1 - t0;
       } else {
         ensureLine(vTop + 2);
         while (k3 < vTop + 1) planSection();
-        speedPass();
+        speedPass(); carPass();
       }
       // adelantar de a poco la trazada que va a pedir la próxima sección (si no, se junta toda en una llamada)
       const want = k3 + LOOKN + 8;
@@ -1419,7 +1738,33 @@
       out.rx = y * vz - z * vy; out.ry = z * vx - x * vz; out.rz = x * vy - y * vx;
       return out;
     }
+    // ---------- ancho y sección en s continuo (m). Interpolación lineal entre muestras; s se acota a lo generado.
+    let ipA = 0, ipB = 0, ipF = 0;
+    function ip(s) {
+      let u = s / ds;
+      if (!(u > firstK)) u = firstK; else if (u > lastK) u = lastK;
+      let k = Math.floor(u);
+      if (k >= lastK) k = lastK - 1;
+      ipF = u - k; ipA = k & mask; ipB = (k + 1) & mask;
+    }
+    function halfW(s) { ip(s); return HW[ipA] + (HW[ipB] - HW[ipA]) * ipF; }
+    function wallD(s) { return halfW(s) + RUNOFF; }
+    function bowl(s) { ip(s); return BW[ipA] + (BW[ipB] - BW[ipA]) * ipF; }
+    function sectionY(s, d) {
+      ip(s);
+      const b = BW[ipA] + (BW[ipB] - BW[ipA]) * ipF;
+      return b === 0 ? 0 : secH(b, HW[ipA] + (HW[ipB] - HW[ipA]) * ipF, d);
+    }
+    function sectionSlope(s, d) {
+      ip(s);
+      const b = BW[ipA] + (BW[ipB] - BW[ipA]) * ipF;
+      return b === 0 ? 0 : secS(b, HW[ipA] + (HW[ipB] - HW[ipA]) * ipF, d);
+    }
     const EF = { px: 0, py: 0, pz: 0, tx: 1, ty: 0, tz: 0, rx: 0, ry: 0, rz: 1, ux: 0, uy: 1, uz: 0 };
+    // como embed, pero h se mide desde la superficie real de la sección (cóncava) y no desde su plano
+    function embedS(s, d, h, out) {
+      return embed(s, d, h + sectionY(s, d), out);
+    }
     function embed(s, d, h, out) {
       frame(s, EF);
       out.x = EF.px + d * EF.rx + h * EF.ux;
@@ -1483,8 +1828,8 @@
     }
 
     // muestra 0
-    PY[0] = Y0; TX[0] = 1; RZ[0] = 1; UY[0] = 1;
-    begin(); straight(600); flatOK(); commitFlat();
+    PY[0] = Y0; TX[0] = 1; RZ[0] = 1; UY[0] = 1; HW[0] = HALF_WIDTH;
+    begin(); straight(600); flatOK(); widthPass(true); commitFlat();
 
     const track = {
       seed, ds,
@@ -1500,9 +1845,26 @@
       kapV: k => KV[at(k)],
       vlim: k => V[at(k)],
       line: k => LINE[at(k)],
+      // auto real (ver 5): velocidad a la que pasa por k un auto al límite que viene de atrás, y zonas de frenada
+      vref: k => { const j = at(k); return k <= cFwd ? VC[j] : V[j]; },
+      get refK() { return cFwd; },                    // hasta dónde vref es el perfil del auto (más allá, vlim)
+      nextZone, zone,
+      get zoneCount() { return zCount; },             // las zonas van numeradas 0..zoneCount-1 (se guardan las últimas 256)
+      get zoneK() { return zScan - 1; },              // todo vértice con k <= zoneK ya tiene su zona
+      zoneFlags: { narrow: Z_NARROW, chain: Z_CHAIN, crest: Z_CREST, down: Z_DOWN, camber: Z_CAMBER, blind: Z_BLIND, lift: Z_LIFT },
+      carModel: carSrc, carVmax: VMAXc,
       sample, project, frame, embed, sight,
+      // ancho variable y sección cóncava (halfWidth y wallDist de arriba quedan como valores nominales)
+      halfW, wallD, bowl, sectionY, sectionSlope, embedS,
+      halfWidthMin: W_MIN, halfWidthMax: W_MAX, runoff: RUNOFF, wallDistMax: W_MAX + RUNOFF, bowlMax: BOWL_MAX, lineInset: LINE_IN,
       // fuera de contrato: diagnóstico para los tests
       debug: { twist: k => TW[at(k)], get cap() { return cap; },
+        // el mismo patrón de rayos del generador, sobre la geometría final (para tests): -1 si pasa, o el ojo que falla
+        zoneCheck(kb, kt, ka, T) {
+          let ke = kb, t = 0;
+          while (ke > firstK && t < T) { t += ds / V[ke & mask]; ke--; }
+          return zoneRays(ke, kb, kt, ka);
+        },
  flat: flatStats, relief: stats3, line: lineStats, moveNames: MOVE_NAMES, prof },
     };
     ensure(2600);       // de paso deja caliente el generador antes del primer frame

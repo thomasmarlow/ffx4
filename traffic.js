@@ -20,11 +20,17 @@
   // tin/tvar: cuántos metros antes (+) o después (−) dobla, y cuánto le varía · tail: cola que se va al acelerar · wig: correcciones
   const PERSONAS = [
     { name: 'agresivo',  color: 0xff2a38, w: 0.24, lo: 0.89, hi: 0.95, late: 1.0, gB: 1.5, gV: 0.035, nerve: 0.45, sep: 2.65, sepP: 3.05, def: 2.1, use: 1.0, wob: 0.12, var: 0.008, errT: 75, tin: -1.2, tvar: 2.0, tail: 0.06, wig: 0, yields: false },
-    { name: 'limpio',    color: 0xffb01f, w: 0.22, lo: 0.92, hi: 0.965, late: 0.4, gB: 3.0, gV: 0.12, nerve: 1.1, sep: 3.1, sepP: 3.7, def: 0, use: 1.0, wob: 0.08, var: 0.005, errT: 0, tin: 0, tvar: 1.2, tail: 0.015, wig: 0, yields: false },
-    { name: 'errático',  color: 0xff2bd6, w: 0.19, lo: 0.85, hi: 0.94, late: 0.6, gB: 3.0, gV: 0.10, nerve: 0.75, sep: 2.8, sepP: 3.4, def: 0, use: 0.95, wob: 0.55, var: 0.045, errT: 7, tin: 0, tvar: 4.0, tail: 0.05, wig: 0.012, yields: false },
-    { name: 'novato',    color: 0xa8ff2e, w: 0.18, lo: 0.78, hi: 0.84, late: -1, gB: 5.0, gV: 0.22, nerve: 1.5, sep: 3.2, sepP: 3.8, def: 0, use: 0.86, wob: 0.22, var: 0.012, errT: 0, tin: 2.5, tvar: 2.0, tail: 0, wig: 0.004, yields: true },
-    { name: 'metrónomo', color: 0x8f4dff, w: 0.13, lo: 0.88, hi: 0.90, late: 0, gB: 3.0, gV: 0.12, nerve: 1.0, sep: 2.9, sepP: 3.5, def: 0, use: 1.0, wob: 0, var: 0, errT: 0, tin: 0, tvar: 0.3, tail: 0, wig: 0, yields: false },
-    { name: 'as',        color: 0xf4f2ff, w: 0.045, lo: 0.98, hi: 0.99, late: 0.9, gB: 2.0, gV: 0.06, nerve: 0.65, sep: 2.8, sepP: 3.3, def: 2.4, use: 1.0, wob: 0.03, var: 0.002, errT: 0, tin: 0, tvar: 0.6, tail: 0.02, wig: 0, yields: false },
+    { name: 'limpio',    color: 0xf08a3c, w: 0.22, lo: 0.92, hi: 0.965, late: 0.4, gB: 3.0, gV: 0.12, nerve: 1.1, sep: 3.1, sepP: 3.7, def: 0, use: 1.0, wob: 0.08, var: 0.005, errT: 0, tin: 0, tvar: 1.2, tail: 0.015, wig: 0, yields: false },
+    { name: 'errático',  color: 0x9c93b8, w: 0.19, lo: 0.85, hi: 0.94, late: 0.6, gB: 3.0, gV: 0.10, nerve: 0.75, sep: 2.8, sepP: 3.4, def: 0, use: 0.95, wob: 0.55, var: 0.045, errT: 7, tin: 0, tvar: 4.0, tail: 0.05, wig: 0.012, yields: false },
+    { name: 'novato',    color: 0xb9794a, w: 0.18, lo: 0.78, hi: 0.84, late: -1, gB: 5.0, gV: 0.22, nerve: 1.5, sep: 3.2, sepP: 3.8, def: 0, use: 0.86, wob: 0.22, var: 0.012, errT: 0, tin: 2.5, tvar: 2.0, tail: 0, wig: 0.004, yields: true },
+    { name: 'metrónomo', color: 0xcfc8e6, w: 0.13, lo: 0.88, hi: 0.90, late: 0, gB: 3.0, gV: 0.12, nerve: 1.0, sep: 2.9, sepP: 3.5, def: 0, use: 1.0, wob: 0, var: 0, errT: 0, tin: 0, tvar: 0.3, tail: 0, wig: 0, yields: false },
+    { name: 'as',        color: 0xffffff, w: 0.045, lo: 0.98, hi: 0.99, late: 0.9, gB: 2.0, gV: 0.06, nerve: 0.65, sep: 2.8, sepP: 3.3, def: 2.4, use: 1.0, wob: 0.03, var: 0.002, errT: 0, tin: 0, tvar: 0.6, tail: 0.02, wig: 0, yields: false },
+  ];
+  // pat: s pegado atrás hasta impacientarse · bv: variación del punto de frenada (m) · av: del vértice (m) · sv: de la velocidad
+  // de curva · en cada curva se sortea de nuevo: nadie repite la misma vuelta
+  const HUMANO = [
+    { pat: 1.3, bv: 4, av: 0.28, sv: 0.012 }, { pat: 2.4, bv: 2.5, av: 0.18, sv: 0.008 }, { pat: 1.8, bv: 8, av: 0.55, sv: 0.03 },
+    { pat: 6, bv: 6, av: 0.4, sv: 0.02 }, { pat: 3, bv: 0.6, av: 0.05, sv: 0.002 }, { pat: 1.2, bv: 1.2, av: 0.09, sv: 0.004 },
   ];
   const AS = 5;
   // ventana (m respecto del jugador): salida y zonas de reaparición
@@ -44,8 +50,12 @@
     function setDens() { outF = 920 + 15 * clamp(goalN - 24, 0, 24); dens = goalN / 14 * 1200 / (outF + 280); }
     setDens();
     const ds = track.ds;
-    const W = track.halfWidth - 1.2;
-    const WALL = (track.wallDist || 14) - 1.3;
+    // el ancho varía con s: hasta dónde puede ir el centro de un auto en el asfalto, y contra la pared. (Una pista sin
+    // ancho variable o sin sección cóncava usa los valores nominales.)
+    const hasW = typeof track.halfW === 'function', hasB = typeof track.sectionSlope === 'function' && typeof track.bowl === 'function';
+    const halfAt = s => hasW ? track.halfW(s) : track.halfWidth;
+    const wAt = s => halfAt(s) - 1.2;
+    const wallAt = s => (typeof track.wallD === 'function' ? track.wallD(s) : track.wallDist || 14) - 1.3;
 
     let seed = ((opts.seed === undefined ? 1 : opts.seed) ^ 0x9e3779b9) >>> 0;
     function rnd() { // mulberry32
@@ -71,10 +81,16 @@
         al: 0, phi: 0, kv: 0, beta: 0, r0: 0, r1: 0, r2: 0, lam: 1, om: 1, passT: 0, last: -1, lastSd: 0, lastSep: 0,
         tv: 0, eT: 0, evT: 0, am: 10, fast: false, emg: false, hurry: false, draft: 0, drafting: 0,
         cS: -1e9, cIn: 0, cV: 96, cK: 0,              // próxima curva: inicio, lado de adentro, velocidad, curvatura
+        cI: -1, cB: 0, cX: 0, cN: false, cC: 0,       // su zona: número, inicio de frenada, fin; salida angosta; encadenada con otra (lado)
+        pX: -1e9, pIn: 0, pN: false,                  // la que está terminando: fin, lado de adentro, salida angosta
         defS: -1e9, defIn: 0, defOn: false,           // defensa: inicio de la curva que cubre
-        yT: 0, ySide: 0, slowSd: 0,                            // cediendo el paso
+        // ganas de pasar (0..1) y amague (lado, tiempo); lo sorteado para esta curva (B: para la próxima) y su valor suave
+        // ataque en curso: a qué distancia estaba y hace cuánto (¿avanza?), cuánto hace que tiene el hueco tapado, a quién; espera
+        atkR: 0, atkT: 0, blkT: 0, atkG: 0, cool: 0,
+        wish: 0, pkSd: 0, pkT: 0, nS: -1e9, bB: 0, aB: 0, sB: 0, bk: 0, ap: 0, sp: 0,
+        yT: 0, ySide: 0, slowSd: 0,                          // cediendo el paso
         err: 0, errT: 0, errIn: 20, errAmp: 0, errS: 0, errD: 0,
-        nErr: 0, nDef: 0, nYield: 0,                  // contadores (diagnóstico)
+        why: 0, nErr: 0, nDef: 0, nYield: 0,                // contadores (diagnóstico)
       });
     }
     const stats = { passed: 0, passedBy: 0 };
@@ -90,26 +106,28 @@
     const smp = { x: 0, z: 0, th: 0, kap: 0 };
 
     let inited = false, time = 0, frame = 0;
-    let pS = 0, pD = 0, pV = 0, pDv = 0;    // jugador: s, d y velocidades en pista
+    let pW = wAt(0);                         // lugar donde está el jugador
+    let pS = 0, pD = 0, pV = 0, pDv = 0;   // jugador: s, d y velocidades en pista
     let emaV = 0, emaL = 1, pace = 0.5;     // ritmo reciente del jugador / perfil
     let nNear = 0, nClose = 0, nAhead = 0, slowSide = -1;
     let vis = 690, addT = 0;                // m hacia adelante a partir de los que un auto no se ve; pausa entre altas
     let lineDev = 0, pFol = 1, pLine = 0;   // ¿el jugador sigue la trazada? (0..1) y trazada donde está
 
-    function vlimAt(s) {
+    // Zonas de frenada de la pista (pista-zonas.md): solo ahí hay una curva que se frena. Una ese que se pasa derecho no es zona.
+    const hasZ = typeof track.nextZone === 'function', vrefK = typeof track.vref === 'function' ? track.vref : track.vlim;
+    const Z_NARROW = 1, Z_CHAIN = 2;
+    function vrefAt(s) { // a cuánto pasa el auto real, al límite
       const u = clamp(s / ds, track.firstK, track.lastK - 1), k = Math.min(Math.floor(u), track.lastK - 1), f = u - k;
-      return track.vlim(k) * (1 - f) + track.vlim(k + 1) * f;
+      return vrefK(k) * (1 - f) + vrefK(k + 1) * f;
     }
 
     // ---------- ritmo global ----------
     // Todo se mide contra lo que puede el auto del jugador: NG.CAR.limits = { lat(v), brake(v), accel(v) } de physics.js
     // (m/s²). Si no está, la envolvente medida de la v4. De ahí sale el perfil REF de los rivales, con su propia curva
     // y su propia pasada de frenado sobre la trazada (de track.vlim no se usa nada: supone un auto con menos agarre):
-    //  · hasta 0.80: un piloto que usa una parte fija del límite (~63 % en curva con 0.80), frena antes y más suave,
-    //    sale más manso, y en las rectas casi no pierde punta (RP^0.3);
-    //  · en 1.10: el límite del auto. En el medio, rLev (0..1) mezcla.
+    //  cada nivel usa una parte del límite en curva, en frenada, en tracción y de punta (level()); en 1.10, todo.
     // Las personas se juntan al subir: en el nivel máximo no hay chicanas móviles.
-    const VT = 151, V96 = 96;                       // V96: tope de velocidad con que se calibraron los niveles
+    const VT = 151, V96 = 96;                       // V96: punta si physics.js no la informa
     let VMAX = V96, TOPS = TOPS8;                    // punta del auto del jugador (limits.vmax) y sus marchas
     const LAT = new Float64Array(VT), BRK = new Float64Array(VT), ACC = new Float64Array(VT);
     // limits.combo / comboBrake: cuánto de lat(v) conserva frenando y cuánto de brake(v) le queda doblando (1 = no hay reserva)
@@ -142,33 +160,31 @@
     function tab(T, v) { const u = clamp(v, 0, VT - 2), i = Math.floor(u); return T[i] + (T[i + 1] - T[i]) * (u - i); }
 
     const RN = 1024, RM = RN - 1, REF = new Float64Array(RN), FUL = new Float64Array(RN);
-    // por muestra (se calculan una vez): velocidad de curva con todo el agarre, parte que usan los niveles bajos, cuánto es
-    // de curva rapidísima (0..1), y largo sobre la trazada
+    // por muestra (se calculan una vez): velocidad de curva con todo el agarre, cuánto es de curva rapidísima (0..1), y
+    // largo sobre la trazada
     const KTAG = new Int32Array(RN).fill(-1), KGEN = new Int32Array(RN);
     const KV2 = new Float64Array(RN);                // ídem KV1 pero frenando (entrada de curva)
-    const KV1 = new Float64Array(RN), KSH = new Float64Array(RN), KFA = new Float64Array(RN), KLEN = new Float64Array(RN);
+    const KV1 = new Float64Array(RN), KFA = new Float64Array(RN), KLEN = new Float64Array(RN);
     const RBACK = 170, RFWD = 680, RSET = 220;    // muestras (m / ds) alrededor del jugador + margen de convergencia
-    const MU_V = 1.55, MU_T = 1.83, LEV0 = 0.80, LEV1 = 1.10;
+    const MU_T = 1.83, LEV0 = 0.80, LEV1 = 1.10;
     let RP = clamp(opts.pace === undefined ? 0.86 : opts.pace, 0.5, LEV1), RPgoal = RP;
-    let rLev = 0, rTop = 1, rBrk = 1, rGrip = 1, rPow = 1, spread = 1;
+    let rLev = 0, rCor = 1, rTop = 1, rBrk = 1, rTrail = 1, rPow = 1, spread = 1;
     let rLo = 1, rHi = 0, rAt = -1e9;
     function level() {
-      const p = Math.min(RP, LEV0);
       const t = clamp((RP - LEV0) / (LEV1 - LEV0), 0, 1);
       rLev = 0.35 * t + 0.65 * Math.sin(t * Math.PI / 2);   // los niveles altos quedan cerca del límite
-      rTop = Math.pow(p, 0.3); rTop += (1 - rTop) * rLev;
-      rBrk = p * p; rBrk += (1.12 - rBrk) * rLev;       // × desaceleración del perfil de la pista
-      rGrip = p * p; rPow = Math.pow(p, 0.5);
-      spread = 1 - 0.8 * rLev;
+      // Nadie se arrastra en las curvas: hasta el nivel más manso dobla con el 76 % del límite del auto y frena tirando a
+      // tarde. Lo que un nivel bajo tiene de menos lo pierde sobre todo en la recta: menos punta y menos motor.
+      const n = clamp((RP - 0.72) / 0.38, 0, 1);
+      rCor = (0.76 + 0.24 * Math.pow(n, 0.8)) * Math.min(1, RP / 0.72);
+      rBrk = 0.64 + 0.295 * n;                          // parte de brake(v)
+      rTrail = 0.35 + 0.65 * n;                         // cuánto aprovecha la reserva de frenar doblando
+      rTop = 0.89 + 0.11 * Math.pow(n, 0.7); rPow = 0.78 + 0.22 * n;
+      spread = 0.72 - 0.52 * n;
     }
     level();
     const eff = x => 1 - (1 - x) * spread;              // ritmo de persona en este nivel, y su inversa
     const raw = x => 1 - (1 - x) / spread;
-    // velocidad de curva con el agarre mu·(g + AERO·v²): forma cerrada, para las proporciones de los niveles
-    function vCurve(mu, kap, kv) {
-      const e = kap - mu * (AERO + kv);
-      return e > 1e-5 ? Math.min(V96, Math.sqrt(mu * G / e)) : V96;
-    }
     function sampleK(k) {
       const i = k & RM;
       if (KTAG[i] === k && KGEN[i] === limGen) return i;
@@ -180,65 +196,75 @@
       const x2 = track.x(j + 1) - Math.sin(a2) * l2, z2 = track.z(j + 1) + Math.cos(a2) * l2;
       const ax = x1 - x0, az = z1 - z0, bx = x2 - x1, bz = z2 - z1, cx = x2 - x0, cz = z2 - z0;
       const la = Math.sqrt(ax * ax + az * az), lb = Math.sqrt(bx * bx + bz * bz);
-      const kap = Math.abs(2 * (ax * bz - az * bx) / (la * lb * Math.sqrt(cx * cx + cz * cz)));
+      const ks = 2 * (ax * bz - az * bx) / (la * lb * Math.sqrt(cx * cx + cz * cz)), kap = Math.abs(ks);
+      const bank = hasB ? clamp(-Math.sign(ks) * track.sectionSlope(j * ds, l1), -0.4, 0.4) : 0;   // la pared del caño ayuda a doblar
       let kv = track.kapV ? track.kapV(j) : 0; if (kv < 0) kv *= 0.5;       // los lomos descargan la mitad (como en el juego)
       let lo = 4, hi = VMAX;
-      if (latAt(hi, kv) < kap * hi * hi) {
-        for (let q = 0; q < 14; q++) { const m = 0.5 * (lo + hi); if (latAt(m, kv) < kap * m * m) hi = m; else lo = m; }
+      if (latAt(hi, kv, bank) < kap * hi * hi) {
+        for (let q = 0; q < 14; q++) { const m = 0.5 * (lo + hi); if (latAt(m, kv, bank) < kap * m * m) hi = m; else lo = m; }
       } else lo = VMAX;
       let v2 = lo;
       if (combo > 1 && lo < VMAX) {
         let a = lo, b = VMAX;
-        if (latAt(b, kv) * comboAt(b) >= kap * b * b) a = b;
-        else for (let q = 0; q < 12; q++) { const m = 0.5 * (a + b); if (latAt(m, kv) * comboAt(m) < kap * m * m) b = m; else a = m; }
+        if (latTr(b, kv, bank) >= kap * b * b) a = b;
+        else for (let q = 0; q < 12; q++) { const m = 0.5 * (a + b); if (latTr(m, kv, bank) < kap * m * m) b = m; else a = m; }
         v2 = a;
       }
       KV2[i] = v2;
-      const kc = Math.min(0, kv);
-      // los niveles bajos usan la misma parte del límite que cuando se calibraron: (vlim / límite de entonces) · ritmo
-      const v0 = vCurve(MU_V, kap, kc), x = clamp((v0 - 70) / 25, 0, 1);
-      KV1[i] = lo; KSH[i] = Math.min(1, v0 / vCurve(MU_T, kap, kc)); KFA[i] = x * x * (3 - 2 * x); KLEN[i] = lb;
+      const x = clamp((lo - 75) / 35, 0, 1);
+      KV1[i] = lo; KFA[i] = x * x * (3 - 2 * x); KLEN[i] = lb;
       return i;
     }
-    function latAt(v, kv) { return tab(LAT, v) + muG * (clamp(G + kv * v * v, 6, 80) - G); }
+    function gnAt(v, kv) { return clamp(G + kv * v * v, 6, 80); }               // lo que aprieta contra el piso (como en el juego)
+    // lo que puede doblar: neumáticos + lo que empuja la sección hacia adentro de la curva (b: pendiente a favor)
+    function latAt(v, kv, b) { const g = gnAt(v, kv); return tab(LAT, v) + muG * (g - G) + b * g; }
+    function latTr(v, kv, b) { return latAt(v, kv, 0) * comboAt(v) + b * gnAt(v, kv); }   // ídem frenando
     function buildRef(force) {
       const pk = Math.floor(pS / ds);
       if (!force && Math.abs(pk - rAt) < 24) return;
       const f2 = 2 / ds;                             // tamaños pensados para ds = 2
       rAt = pk; level(); loadLimits();
-      const p = Math.min(RP, LEV0), pTop = Math.pow(p, 0.3), fB = rBrk / 1.2;
       rLo = Math.max(track.firstK, pk - RBACK); rHi = Math.min(track.lastK - 1, pk + RFWD);
       const end = Math.min(track.lastK - 300, rHi + Math.round(RSET * f2));
       if (rHi > end) rHi = end;
-      let w = VMAX, f = VMAX;
-      const nF = Math.round(TRAIL / ds), nT = Math.round(TRAIL * rLev / ds);
+      let w = VMAX, f = VMAX, z = hasZ ? track.zone(track.zoneCount - 1) : null, chained = false;
+      const zK = hasZ ? track.zoneK : 0;             // más allá todavía no se sabe qué curva es
+      const nF = Math.round(TRAIL / ds), nT = Math.round(TRAIL * rTrail / ds);
       for (let k = end; k >= rLo; k--) {
         const i = sampleK(k), vf = KV1[i], len = 2 * KLEN[i];
-        const low = KSH[i] * (p + (pTop - p) * KFA[i]);
-        let cap = Math.min(vf * (low + (1 - low) * rLev), VMAX * rTop), cf = vf;
+        // Cuánto de lo que le falta al nivel se paga en esta curva: casi nada donde el auto real no frena (eses, curvones: se
+        // pasa como venga), la mitad en una de grado 1, todo en una de grado 3.
+        let part = 1;
+        if (hasZ) {
+          while (z && k < z.kBrake) { const n = track.zone(z.i - 1); chained = (z.flags & Z_CHAIN) !== 0; z = n; }
+          part = k > zK ? 1 : !z || k > z.kExit ? 0.2 : z.grade === 1 ? 0.55 : z.grade === 2 ? 0.85 : 1;
+        }
+        const low = 1 - part * (1 - rCor) * (1 - 0.6 * KFA[i]);
+        // encadenadas: la primera se sacrifica, lo que importa es cómo se sale de la última
+        let cap = Math.min(vf * low * (chained && z && k <= z.kExit ? 0.98 : 1), VMAX * rTop), cf = vf;
         // Entrada: si unos metros antes la curva era bastante más abierta, todavía puede venir frenando, con la reserva de
-        // agarre que eso da. Cuánto la aprovecha depende del nivel (nada hasta 0.80). A mitad y a la salida manda lat(v) solo.
+        // agarre que eso da. Cuánto la aprovecha depende del nivel. A mitad y a la salida manda lat(v) solo.
         const r = KV2[i] / vf;
         // (Adelante tiene que quedar un punto igual de cerrado, donde ya va a la velocidad de curva: el vértice no se regala.)
         if (r > 1.001 && k > rLo + 8 && k < end && KV1[(k + 1) & RM] <= 1.003 * vf) {
           if (KV1[sampleK(k - nF)] > 1.05 * vf) cf = KV2[i];
-          if (nT > 0 && KV1[sampleK(k - nT)] > 1.05 * vf) cap = Math.min(cap * (1 + (r - 1) * rLev), VMAX * rTop);
+          if (nT > 0 && KV1[sampleK(k - nT)] > 1.05 * vf) cap = Math.min(cap * (1 + (r - 1) * rTrail), VMAX * rTop);
         }
         const uw = Math.min(1, w * w / (vf * vf)), uf = Math.min(1, f * f / (vf * vf));      // cuánto está doblando
-        const wb = Math.sqrt(w * w + len * fB * (1 - (1 - comboB) * uw * rLev) * tab(BRK, w)), fb = Math.sqrt(f * f + len * (1 - (1 - comboB) * uf) * tab(BRK, f));
+        const wb = Math.sqrt(w * w + len * rBrk * (1 - (1 - comboB) * uw) * tab(BRK, w)), fb = Math.sqrt(f * f + len * (1 - (1 - comboB) * uf) * tab(BRK, f));
         w = cap < wb ? cap : wb; f = cf < fb ? cf : fb;
         if (k <= rHi) { REF[i] = w; FUL[i] = f; }
       }
     }
     function fullAt(s) { // el límite del auto en s
       const u = s / ds, k = Math.floor(u);
-      if (k < rLo || k + 1 > rHi) return vlimAt(s);
+      if (k < rLo || k + 1 > rHi) return vrefAt(s);
       const f = u - k;
       return FUL[k & RM] * (1 - f) + FUL[(k + 1) & RM] * f;
     }
     function refAt(s) {
       const u = s / ds, k = Math.floor(u);
-      if (k < rLo || k + 1 > rHi) return RP * vlimAt(s);
+      if (k < rLo || k + 1 > rHi) return Math.min(1, rCor + 0.05) * vrefAt(s);
       const f = u - k;
       return REF[k & RM] * (1 - f) + REF[(k + 1) & RM] * f;
     }
@@ -336,18 +362,19 @@
       const p = pickPersona(c.id, a, b), q = PERSONAS[p];
       c.pi = p; c.persona = q.name; c.color = q.color;
       c.s = s; c.skill = fSkill; c.fast = fast; c.ph = rnd() * 100;
-      c.d = clamp(lineAt(s) * q.use, -W, W);
+      c.d = clamp(lineAt(s) * q.use, -wAt(s), wAt(s));
       let v = refAt(s - 700);                        // lo que habría podido acelerar hasta acá
       for (let g = 680; g >= 0; g -= 20)
-        v = Math.min(refAt(s - g), Math.sqrt(v * v + 40 * Math.max(0, tab(ACC, v)) * 0.85 * (rGrip + (1 - rGrip) * rLev)));
+        v = Math.min(refAt(s - g), Math.sqrt(v * v + 40 * Math.max(0, tab(ACC, v)) * 0.85 * rPow));
       c.v = eff(c.skill) * v;
       track.sample(s, smp); bendAt(s);
       c.ffv = slopeAt(s) * c.v; c.dv = c.ffv * q.use; settle(c);
       c.r2 = q.use * l2 * c.v * c.v; c.kv = clamp(smp.kap + q.use * l2, -0.1, 0.1); c.beta = 0; c.yaw = c.phi;
+      c.atkT = 0; c.blkT = 0; c.cool = 0; c.wish = 0; c.pkT = 0; c.pkSd = 0; c.nS = -1e9; c.bk = c.ap = c.sp = c.bB = c.aB = c.sB = 0;
       c.passT = 0; c.last = -1; c.eT = 0; c.lam = 1; c.om = 1; c.am = 10;
       c.a = 0; c.al = 0; c.steer = 0; c.stun = 0; c.stuckT = 0; c.brakeT = 0; c.braking = false; c.lock = 0;
       c.passId = -1; c.passSide = 0; c.gear = 1; c.emg = false; c.hurry = false; c.evT = 0; c.draft = 0; c.drafting = 0;
-      c.cS = -1e9; c.defS = -1e9; c.defOn = false; c.yT = 0; c.slowSd = 0; c.err = 0;
+      c.cS = -1e9; c.cI = -1; c.cIn = 0; c.pX = -1e9; c.defS = -1e9; c.defOn = false; c.yT = 0; c.slowSd = 0; c.err = 0;
       c.errIn = q.errT ? q.errT * (0.2 + 0.9 * rnd()) : 1e9;
       c.side = s > pS ? 1 : -1;
       c.gen++;
@@ -438,28 +465,19 @@
       inited = true;
     }
 
-    // próxima curva por delante (salteando la actual)
+    // próxima curva que se frena de verdad: la zona de la pista cuyo vértice sigue adelante, si está cerca
     function scanCorner(c) {
-      const thr = 1 / 130;
-      let k = Math.floor(c.s / ds);
-      const end = Math.min(track.lastK - 1, k + Math.ceil((60 + 3.2 * c.v) / ds));
-      let kp = track.kap(k), cur = kp > thr ? 1 : kp < -thr ? -1 : 0;
-      for (k += 2; k <= end; k += 2) {
-        kp = track.kap(k);
-        const sg = kp > thr ? 1 : kp < -thr ? -1 : 0;
-        if (sg === cur) continue;
-        cur = sg;
-        if (sg === 0) continue;
-        c.cS = k * ds; c.cIn = sg;
-        let v = 200, m = 0;
-        for (let q = 0; q <= 60; q += 6) {
-          const u = refAt(c.cS + q), a = Math.abs(track.kap(Math.min(track.lastK, k + Math.round(q / ds))));
-          if (u < v) v = u; if (a > m) m = a;
-        }
-        c.cV = v; c.cK = m;
-        return;
-      }
-      if (c.cS < c.s - 40) c.cIn = 0;
+      const z = hasZ ? track.nextZone(c.s) : null;
+      if (c.cI >= 0 && c.cIn !== 0 && (!z || z.i !== c.cI) && c.s < c.cX) { c.pX = c.cX; c.pIn = c.cIn; c.pN = c.cN; }   // pasó el vértice: está saliendo
+      if (!z || z.sBrake > c.s + 60 + 3.2 * c.v) { c.cIn = 0; c.cI = -1; return; }
+      if (z.i === c.cI) return;
+      c.cI = z.i; c.cIn = z.dir; c.cS = z.sTurn; c.cB = z.sBrake; c.cX = z.sExit; c.cN = (z.flags & Z_NARROW) !== 0;
+      c.cV = Math.min(refAt(z.sApex), z.vApex);
+      let m = 0;
+      for (let k = z.kTurn; k <= z.kExit; k += 2) { const a = Math.abs(track.kap(k)); if (a > m) m = a; }
+      c.cK = m;
+      const n = track.zone(z.i + 1);
+      c.cC = n && (n.flags & Z_CHAIN) ? n.dir : 0;
     }
 
     // ---------- comportamiento ----------
@@ -467,7 +485,9 @@
       const c = cars[i], q = PERSONAS[c.pi], s = c.s, v = c.v, rel = s - pS;
       if (((i + frame) & 7) === 0) scanCorner(c);
       track.sample(s, smp);
-      const fac = Math.max(0.4, 1 - smp.kap * c.d), kNow = Math.abs(smp.kap);
+      const fac = Math.max(0.4, 1 - smp.kap * c.d), kAxis = Math.abs(smp.kap);
+      // ¿está en una curva de las que se frenan? Fuera de ellas (eses y curvones a fondo) decide como en una recta
+      const inZ = !hasZ || (c.cIn !== 0 && s > c.cB - 10) || s < c.pX, kNow = inZ ? kAxis : Math.min(kAxis, 1 / 200);
       const ln = lineAt(s), ffv = c.ffv, e = oE[i], ev = oEv[i];
 
       // ---- ritmo ----
@@ -478,16 +498,27 @@
       const far = clamp((rel - Math.max(480, vis)) / 120, 0, 1);
       if (far > 0 && pace > 0.72) {                     // (a un jugador lento lo acompañan los que lo van pasando)
         const lack = clamp((5.5 * dens - nNear) / (2 * dens), 0, 1);
-        if (lack > 0) pc -= (pc - Math.max(0.45, Math.min(0.72 * pc, pace - 0.15))) * lack * far;   // faltan autos cerca: que se junten
+        if (lack > 0) pc -= (pc - Math.max(0.45, Math.min(0.84 * pc, pace - 0.08))) * lack * far;   // faltan autos cerca: que se junten
         else if (nNear > 9 * dens) pc += 0.04 * far;                    // sobran: que no lleguen todos juntos
       } else if (c.fast && rel < -60 && pace > 0.68 && pace < 0.97) pc = Math.max(pc, Math.min(0.99, pace + 0.1));
       if (c.leave) pc = rel < -8 && pace > 0.4 ? Math.min(pc, pace) * 0.72 : 0.99;   // sobra: se despega del jugador
-      if (c.passId >= 0) pc += 0.02;
+      const go = c.passId >= 0 && c.passId !== P;      // atacando a otro rival exprime el auto
       if (c.yT > 0) pc *= 0.97;
-      pc = Math.min(pc, 0.997);
+
+      // lo humano: para cada curva sortea dónde frena, qué tan cerca del vértice pasa y cuánto se anima; entra de a poco
+      const hu = HUMANO[c.pi];
+      if (c.cS !== c.nS && c.cIn !== 0 && s > c.nS + 40 && c.cS > s) {
+        c.nS = c.cS;                                    // (en la primera de dos encadenadas nadie estira la frenada)
+        c.bB = hu.bv * (rnd() + rnd() + rnd() - 1.5) * 1.3 + (c.cC !== 0 ? 2 : 0); c.aB = hu.av * (rnd() + rnd() + rnd() - 1.5) * 1.3; c.sB = hu.sv * (rnd() + rnd() + rnd() - 1.5) * 1.3;
+      }
+      { const m = Math.min(1, 1.4 * dt); c.bk += (c.bB - c.bk) * m; c.ap += (c.aB - c.ap) * m; c.sp += (c.sB - c.sp) * m; }
+      pc = Math.min(pc + c.sp + (go ? 0.06 : c.passId >= 0 ? 0.03 : 0), go ? 1.01 : 0.997);
 
       let lim = refAt(s + v * dt);
       const fall = clamp((1 - refAt(s + 10 + 0.2 * v) / lim) / 0.06, 0, 1);     // ¿zona de frenada?
+      // frena antes (bk > 0) o después; tirándose por adentro, un poco más tarde todavía
+      const dive = c.passT > 0 && c.lastSd === c.cIn ? 3 * (1 - 0.6 * rLev) : 0;
+      if (fall > 0) lim += (refAt(s + v * dt + Math.max(-4, c.bk) - dive) - lim) * fall;
       if (q.late > 0) pc += Math.max(0, 0.997 - pc) * q.late * fall;               // estira la frenada
       else if (q.late < 0) lim = Math.min(lim, refAt(s + (6 + 0.5 * v) * spread)); // frena temprano
 
@@ -495,30 +526,40 @@
       // El objetivo es un desvío eT de la trazada (con su velocidad evT). lam dice cuánto acompaña a la trazada: q.use o 1 si va
       // con ella, 0 si es un lugar fijo de la pista. om: apuro de la transición (1 = normal). El movimiento lo hace integrate().
       const wob = q.wob * (0.6 * Math.sin(0.9 * time + c.ph) + 0.4 * Math.sin(1.7 * time + 1.7 * c.ph));
-      let eT = (q.use - 1) * ln + wob, evT = (q.use - 1) * ffv, lam = q.use, om = 1, am = 10;
+      let eT = (q.use - 1) * ln + wob + c.ap, evT = (q.use - 1) * ffv, lam = q.use, om = 1, am = 10;
       // bordes, mirando adelante: el desvío que entra en el asfalto acá y durante el próximo segundo y pico, así se achica a
       // tiempo y no contra el borde
-      let mxL = ln, mnL = ln;
-      for (let g = 1; g <= 4; g++) { const l = lineAt(s + v * 0.33 * g); if (l > mxL) mxL = l; if (l < mnL) mnL = l; }
-      const eMin = Math.min(0, -W - mnL), eMax = Math.max(0, W - mxL);
+      // (W: lugar que hay acá; Wf: el menor de acá al próximo segundo y pico; Wn: ídem a casi 3 s, para ordenarse con tiempo)
+      const W = wAt(s);
+      let e0L = -W - ln, e1L = W - ln, Wf = W;
+      for (let g = 1; g <= 4; g++) {
+        const x = s + v * 0.33 * g, l = lineAt(x), w = hasW ? wAt(x) : W;
+        if (w < Wf) Wf = w; if (-w - l > e0L) e0L = -w - l; if (w - l < e1L) e1L = w - l;
+      }
+      let Wn = Wf;
+      if (hasW) for (let g = 1; g <= 3; g++) { const w = wAt(s + v * (1.32 + 0.5 * g)); if (w < Wn) Wn = w; }
+      const eMin = Math.min(0, e0L), eMax = Math.max(0, e1L);
+      const neck = Wn < 5;                              // garganta adelante: se ordenan antes de entrar
       let lo = eMin, hi = eMax, loV = 0, hiV = 0, loL = 1, hiL = 1, push = false, dodge = false;
 
       // jugador parado o muy lento: todos eligen con tiempo el lado con más lugar y pasan en fila
-      const slowP = pV < 12 && rel < 4 && rel > -220 && Math.abs(pD) < W + 3 + oEW[P];
+      const slowP = pV < 12 && rel < 4 && rel > -220 && Math.abs(pD) < pW + 3 + oEW[P];
       if (slowP) {
         const m = 3.4 + oEW[P];
         // si ya viene por el otro lado y entra, sigue por ahí en vez de cruzarse
-        const far = W + pD * slowSide > m - 0.4;
+        const far = pW + pD * slowSide > m - 0.4;
         if (c.slowSd === 0 || c.stuckT > 2 || (c.slowSd !== slowSide && !far)) c.slowSd = far && (c.d - pD) * slowSide < -2.4 ? -slowSide : slowSide;
-        else if (rel > -100 && (c.d - pD) * c.slowSd < -2.6 && W - pD * c.slowSd > m - 0.4) c.slowSd = -c.slowSd;   // ya quedó del otro lado
-        if (c.slowSd < 0) { hi = Math.max(-W, pD - m) - ln; hiV = -ffv; hiL = 0; lo = -W - ln; loV = -ffv; loL = 0; }
-        else { lo = Math.min(W, pD + m) - ln; loV = -ffv; loL = 0; hi = W - ln; hiV = -ffv; hiL = 0; }
+        else if (rel > -100 && (c.d - pD) * c.slowSd < -2.6 && pW - pD * c.slowSd > m - 0.4) c.slowSd = -c.slowSd;   // ya quedó del otro lado
+        if (c.slowSd < 0) { hi = Math.max(-Wf, pD - m) - ln; hiV = -ffv; hiL = 0; lo = -Wf - ln; loV = -ffv; loL = 0; }
+        else { lo = Math.min(Wf, pD + m) - ln; loV = -ffv; loL = 0; hi = Wf - ln; hiV = -ffv; hiL = 0; }
       } else c.slowSd = 0;
 
       // ---- tráfico ----
       const baseTv = pc * lim;
       let lead = -1, leadGap = 1e9, vCap = 1e9, capJ = -1, capGap = 0, att = -1, attGap = 1e9, clearAhead = true, beside = false, hurry = false;
       let dft = 0, pGap = 1e9, pCl = 0;                 // jugador detrás: distancia y a cuánto se acerca
+      let fr = -1, frGap = 1e9;                        // el rival que tiene adelante en su camino, vaya más lento o no
+      let under = false;                            // lo están pasando: ya tiene al otro al costado
       let nBes = 0, rearmost = true, besV = 1e9, give = 0;   // autos a la par; metros de escape que cede
       for (let j = 0; j < N; j++) {
         if (j === i) continue;
@@ -530,7 +571,8 @@
         const closing = v - oV[j];
         if (r > 0) {
           if (gap < 16 && gap > -LEN && ad < 3.5) clearAhead = false;
-          if (gap < 32 && ad < 1.6 && v > 35) dft = Math.max(dft, 1 - Math.max(0, gap) / 32);
+          if (gap < 55 && ad < 2 && v > 35) dft = Math.max(dft, 1 - Math.max(0, gap) / 55);
+          if (!isP && gap < frGap && (ad < 2.2 || Math.abs(oE[j] - eT) < 2.2)) { fr = j; frGap = gap; }
           const sep = (isP ? q.sepP : q.sep) + ew;
           const look = 16 + 0.45 * v + 2.8 * Math.max(0, closing);
           if (!(isP && slowP) && gap < look && gap < leadGap && baseTv + (dft > 0.3 ? 2 : 0) > oV[j] + 0.4 &&
@@ -542,7 +584,7 @@
             // entre rivales la distancia es chica y se corrige suave: el tren dobla al ritmo del que lo encabeza, sin acordeón
             const vj = Math.max(0, oV[j]), b = (0.42 + 0.25 * rLev) * tab(BRK, v);
             const room = gap - (isP ? q.gB + 0.8 + clamp(12 - 1.5 * vj, 0, 12) + Math.max(0.06, q.gV) * v
-              : Math.min(q.gB, 2.5) + clamp(8 - vj, 0, 8) + 0.55 * q.gV * Math.min(v, vj));
+              : Math.min(q.gB, 2.5) + clamp(8 - vj, 0, 8) + (c.passId >= 0 ? 0.55 * q.gV : q.gV + 0.3 - 0.12 * c.wish) * Math.min(v, vj));   // el que no ataca deja aire
             let cap = room > 0 ? Math.min(Math.sqrt(vj * vj + 2 * b * room), vj + room * 1.6) : vj + room * 0.8;
             if (!isP && gap > 1 && vj > 10) cap = Math.max(cap, 0.96 * vj);
             if (cap < vCap) { vCap = cap; capJ = j; capGap = gap; }
@@ -551,6 +593,7 @@
           if (gap < attGap && gap > 0.5 && gap < 45) { att = j; attGap = gap; }
           if (isP && gap > 0.5) { pGap = gap; pCl = -closing; }
         }
+        if (!isP && gap < 0 && cars[j].passId === i && c.passId !== j) under = true;
         if (gap < 2 && ad < 6.5) { nBes++; if (r < 0) rearmost = false; if (oV[j] < besV) besV = oV[j]; }
         // costado ocupado: no cerrarse (dejarle lugar)
         if (ad >= (isP ? 1.4 : 1.7) && gap < (isP ? 7 : q.def === 0 ? 3.5 : 2) + 0.7 * Math.abs(closing)) {
@@ -564,7 +607,7 @@
             const mySd = de > 0 ? -1 : 1;
             let room = 99;
             for (let g = 1; g <= 5; g++) {
-              const u = W + 0.4 - mySd * (pD + pFol * (lineAt(pS + pV * 0.42 * g) - pLine));
+              const x = pS + pV * 0.42 * g, u = wAt(x) + 0.4 - mySd * (pD + pFol * (lineAt(x) - pLine));
               if (u < room) room = u;
             }
             if (room < 2.4 + ew) {
@@ -579,6 +622,7 @@
       // curva cerrada acá o enseguida: como mucho dos a la par; el tercero, el de más atrás, se guarda
       const tight = kNow > 1 / 60 || (c.cIn !== 0 && c.cS > s && c.cS - s < 40 + 1.7 * v && c.cK > 1 / 60);
       if (tight && nBes >= 2 && rearmost && v > 8) vCap = Math.min(vCap, Math.max(6, Math.min(besV - 6, 0.78 * besV)));
+      else if (neck && nBes >= 2 && rearmost && v > 8) vCap = Math.min(vCap, Math.max(v - 7 * dt, Math.min(besV - 3, 0.93 * besV)));   // se angosta: levanta con tiempo, sin clavarse
       // el jugador llega rápido desde atrás: línea previsible, sin maniobras nuevas
       const tP = pCl > 1.5 ? pGap / pCl : 99, steady = tP < 1.1 && (kNow > 1 / 130 || fall > 0.3);
 
@@ -591,8 +635,29 @@
         c.errT = 0; c.errAmp = 1.6 + 2.1 * rnd(); c.errS = c.cS; c.errD = -c.cIn; c.nErr++;
         c.errIn = q.errT * (0.6 + 0.8 * rnd());
       }
+      // ---- ataque en curso: no se decide de nuevo en cada cuadro. Sostiene a quién y por qué lado hasta pasarlo, o hasta que
+      // se le tapa el hueco o deja de ganar terreno; ahí se guarda y espera un rato antes de probar otra vez.
+      let atk = false;
+      if (c.cool > 0) c.cool -= dt;
+      if (c.passId >= 0) {
+        const j = c.passId, r = oS[j] - s;
+        if (c.err === 0 && r > -LEN - 1.5 && r < 70 && !(j === P && slowP) && (j === P || (cars[j].active && cars[j].gen === c.atkG))) {
+          atk = true; lead = j; leadGap = r > 0 ? r * fac - LEN - oEL[j] : -LEN;
+          if (!tight && fall === 0) c.atkT += dt;        // en la frenada y en la curva conviven: no cuenta
+          if (c.atkT > 2.5) {
+            if (r > c.atkR - 1) { atk = false; c.passId = -1; c.passT = 0; c.cool = j === P ? 0.5 : 1 + hu.pat * (0.4 + 0.6 * rnd()); }
+            c.atkT = 0; c.atkR = r;
+          }
+        } else { c.passId = -1; c.passT = 0; }
+      }
       let lockT = 0, eCap = W;
       let tv = pc * lim;
+      if (under && !hurry) tv *= 0.98;                  // perdió el lugar: no se cruza, sostiene su línea y levanta apenas
+      else if (c.cool > 0 && c.last >= 0 && c.last < count && beside && Math.abs(oS[c.last] - s) < LEN + 1) tv *= 0.97;   // no pudo: se vuelve a guardar
+      if (c.draft > 0.05 && fall === 0 && lim > 0.92 * VMAX * rTop) tv *= 1 + 0.06 * c.draft;  // en la succión corre más que solo
+      // pegado atrás de uno más lento se va impacientando: mira huecos más chicos y se muestra
+      const held = lead >= 0 && leadGap < 6 + 0.9 * v && (capJ === lead || oV[lead] < baseTv - 1);
+      c.wish = clamp(c.wish + (held ? dt / hu.pat : -dt / 3), 0, 1);
       if (c.err > 0) {
         c.errT += dt;
         c.passId = -1;
@@ -615,53 +680,100 @@
         if (hi === eMax) { hi = eCap - ln; hiV = -ffv; hiL = 0; }
       } else {
         // ---- sobrepaso ----
+        c.why = lead < 0 ? 0 : 5;                       // diagnóstico: 0 nadie, 1 pasando, 2 asomado, 3 hueco ocupado, 4 no entra, 5 espera
         if (lead >= 0 && !(steady && c.passId < 0)) {
-          const isP = lead === P, sep = (isP ? q.sepP : q.sep) + oEW[lead], ej = oE[lead], vj = Math.max(0, oV[lead]);
+          c.why = 4;
+          const isP = lead === P, wi = c.wish, sep = (isP ? q.sepP : Math.max(2.65, q.sep - 0.35 * wi)) + oEW[lead], ej = oE[lead], vj = Math.max(0, oV[lead]);
           // dónde va a estar el de adelante hasta que lo tenga al costado (sigue más o menos la trazada)
           // (al jugador, que no cede, hay que terminar de pasarlo antes de que se cierre)
           const T = isP ? clamp((leadGap + 7) / Math.max(3, tv - vj), 0.6, 2.4) * Math.max(0.7, Math.min(1, q.nerve))
-            : clamp((leadGap + 3) / Math.max(3, tv - vj), 0.4, 3.5) * q.nerve;
+            : clamp((leadGap + 3) / Math.max(3, tv - vj), 0.4, 2.6) * q.nerve * (1 - 0.5 * wi);
           const fol = isP ? pFol : 1, l0 = lineAt(oS[lead]), dj = oD[lead];
-          let mn = dj, mx = dj;
+          // lugar a cada lado ahora y a lo largo del sobrepaso, con el ancho que tenga la pista ahí
+          const wj = wAt(oS[lead]);
+          let rmL = dj + wj, rmR = wj - dj;
           for (let g = 1; g <= 3; g++) {
-            const p = dj + fol * (lineAt(oS[lead] + vj * T * g / 3) - l0);
-            if (p < mn) mn = p; if (p > mx) mx = p;
+            const x = oS[lead] + vj * T * g / 3, p = dj + fol * (lineAt(x) - l0), w = hasW ? wAt(x) : wj;
+            if (p + w < rmL) rmL = p + w; if (w - p < rmR) rmR = w - p;
           }
+          const bw = hasB ? track.bowl(s + 0.7 * v) : 0;
           let best = 0, bestScore = -1;
           const commit = c.passId === lead && v < 12 && leadGap < 40;   // casi parado: no cambiar de lado
           const inner = cd > -5 && cd < 40 + 2 * v ? c.cIn : 0;
+          // salida angosta: por afuera se acaba la pista, ni probarlo
+          const noOut = c.cN && c.cIn !== 0 && cd < 40 + 2 * v ? -c.cIn : c.pN && s < c.pX ? -c.pIn : 0;
           for (let sd = -1; sd <= 1; sd += 2) {
-            if (commit && sd !== c.passSide && c.stuckT < 4) continue;
+            if ((commit || atk) && sd !== c.passSide && c.stuckT < 4) continue;
             const same = c.passId === lead && c.passSide === sd;
             const there = same && leadGap < 1 && (e - ej) * sd > 1.9;   // ya metió el auto
-            const room = sd < 0 ? mn + W : W - mx;
-            if (!there && room < sep - (same ? 0.5 : 0.1)) continue;
+            // a otro rival, con el auto ya al costado, se le puede discutir la curva (cada uno se queda en su parte): alcanza
+            // con que ahora entre y que más adelante quede casi todo el lugar
+            if (sd === noOut && !there) continue;
+            const room = sd < 0 ? rmL : rmR, now = sd < 0 ? dj + wj : wj - dj;
+            if (!there && (isP ? room < sep - (same ? 0.5 : 0.1) : now < sep - 0.1 || room < sep - (same ? 0.9 : 0.4) - 1.6 * wi)) continue;
             const lane = clamp(ej + sd * sep, eMin, eMax);
             let ok = true;
             for (let k = 0; k < N && ok; k++) {
               if (k === i || k === lead) continue;
               const r = oS[k] - s;
-              if (tight && !there && k !== P && Math.abs(oS[k] - oS[lead]) < 9 && Math.abs(oE[k] - ej) > 1.7) { ok = false; break; }   // ya van dos a la par
-              if (r < -8 - Math.max(0, oV[k] - v) * 1.2 || r > leadGap + 16 || Math.abs(oE[k] - lane) > SEP - 0.1 + oEW[k]) continue;
+              if ((tight || neck) &&!there && k !== P && Math.abs(oS[k] - oS[lead]) < 9 && Math.abs(oE[k] - ej) > 1.7) { ok = false; break; }   // ya van dos a la par
+              if (r < -8 - Math.max(0, oV[k] - v) * 1.2 || r > leadGap + 15 - 4 * wi || Math.abs(oE[k] - lane) > SEP - (same ? 0.6 : 0.1) + oEW[k]) continue;
               if (r > 8 && r + (oV[k] - tv) * T > 11) continue;   // no llego a alcanzarlo durante el sobrepaso
               ok = false;
             }
-            if (!ok) continue;
+            if (!ok) { c.why = 3; continue; }
             let sc = Math.min(room, 8) + (same ? 4 : 0);
             if ((e - ej) * sd > 1.9) sc += 5;           // ya está de ese lado
-            if (inner === sd) sc += c.pi === 0 ? 7 : 2;    // el agresivo se tira por adentro
+            if (inner === sd) sc += c.pi === 0 ? 7 : 2 + 2 * wi;    // el agresivo se tira por adentro; los demás, según las ganas
+            if (inner !== 0 && c.cC === sd) sc += 3;      // encadenadas: el lado de adentro de la segunda
+            if (bw > 0.3 && inner === -sd) sc += 4 * bw;  // en el caño, por afuera la pared sostiene
+            if (c.pkT > 0 && c.pkSd === sd) sc += 2;     // por donde venía mirando
             if (sc > bestScore) { bestScore = sc; best = sd; }
           }
+          // un hueco que se tapa un instante no alcanza para arrepentirse (con el jugador sí: no cede)
+          if (atk && best === 0 && !commit) {
+            c.blkT += dt;
+            if (isP || c.blkT > 0.7) { atk = false; c.passId = -1; c.passT = 0; c.cool = isP ? 0.5 : 0.6 + 0.4 * hu.pat * rnd(); }
+            else best = c.passSide;
+          } else c.blkT = 0;
+          // arranca cuando promete: ya cerca, o llegando con envión. Si no, sigue en la succión juntando velocidad
+          if (best !== 0 && !atk && !isP && !commit && (c.cool > 0 || !(leadGap < 3 + 0.25 * v || (v - vj) * 3.5 > leadGap))) best = 0;
           if (best !== 0) {
+            if (c.passId !== lead) { c.atkT = 0; c.atkR = oS[lead] - s; c.atkG = isP ? 0 : cars[lead].gen; }
             // no hay carriles: se pone donde hay lugar, más despegado si sobra
-            const spare = clamp((best < 0 ? mn + W : W - mx) - sep, 0, 4), gapL = sep + 0.35 * spare;
+            const spare = clamp((best < 0 ? rmL : rmR) - sep, 0, 4), gapL = sep + 0.35 * spare;
             const lane = ej + best * gapL;
-            if (best < 0 ? lane < eT : lane > eT) { eT = lane; evT = 0.5 * clamp(oEv[lead], -3, 3); lam = 1; }
+            const dT = clamp(dj + best * gapL, -Wf, Wf);
+            // si la trazada va a barrer la pista, al lado del otro no se puede ir "acompañándola": elige un lugar fijo de la pista
+            // (el de adentro para la curva que viene, por ejemplo) y ahí se queda hasta que dobla
+            if (!isP && kNow < 1 / 140 && Math.abs(lane - clamp(lane, eMin, eMax)) > 0.5 && (dT - dj) * best > 2.3) { eT = dT - ln; evT = -ffv; lam = 0; }
+            else if (best < 0 ? lane < eT : lane > eT) { eT = lane; evT = 0.5 * clamp(oEv[lead], -3, 3); lam = 1; }
             c.passId = lead; c.passSide = best; c.passT = 1.6; c.last = lead; c.lastSd = best; c.lastSep = gapL;
             if (c.pi === 0) { om = 1.15; am = 13; }
             if (capJ === lead && capGap > 1.5 && vCap < 3.5) vCap = 3.5;   // despacio, abriéndose
+            c.pkT = 0; c.why = 1;
           } else if (!commit || c.stuckT > 4) c.passId = -1;
         } else c.passId = -1;
+        // ---- sin hueco para atacar, tampoco se queda en la fila: en la recta se abre del de adelante (y si el lugar está libre
+        // se le va poniendo a la par); cerca de la curva asoma medio auto, y en plena curva cerrada espera la salida
+        if (c.passId < 0 && c.yT <= 0 && fr >= 0 && frGap < 4 + 1.1 * v && v > 14 && kNow < 1 / 70 && !steady && !c.leave) {
+          const open = kNow < 1 / 140 && fall === 0 && !(c.cIn !== 0 && cd > 0 && cd < 1.3 * v), ej = oE[fr], dj = oD[fr];
+          c.pkT -= dt;
+          if (c.pkT <= 0 || c.pkSd === 0) {              // elige lado: el libre, con preferencia por el de adentro de la que viene
+            let bs = -1e9, sd0 = c.pkSd;
+            for (let sd = -1; sd <= 1; sd += 2) {
+              let sc = Math.min(4, Wn - dj * sd) + 1.5 * rnd() + (c.cIn === sd ? 1 : 0) + (c.pkSd === sd ? 1 : 0);
+              const y = dj + sd * 2.7 - ln;
+              for (let k = 0; k < N; k++) if (k !== i && k !== fr && Math.abs(oE[k] - y) < 2.3 && oS[k] - s > -9 && oS[k] - s < frGap + 13) { sc -= 5; break; }
+              if (sc > bs) { bs = sc; sd0 = sd; }
+            }
+            c.pkSd = sd0; c.pkT = 2.5 + 3 * rnd();
+          }
+          const y = open && !neck ? 2.55 + 0.4 * c.wish : 0.8 + 0.8 * c.wish, l = ej + c.pkSd * y;
+          if (open && Math.abs(l - clamp(l, eMin, eMax)) > 0.4) { eT = clamp(dj + c.pkSd * y, -Wf, Wf) - ln; evT = -ffv; lam = 0; }
+          else { eT = clamp(l, eMin, eMax); evT = 0; lam = 1; }
+          om = 0.85;
+        } else c.pkT = 0;
         // decidido el sobrepaso, lo sostiene: no vuelve a la trazada porque el otro aceleró un instante
         if (c.passId < 0 && c.passT > 0 && c.last >= 0) {
           c.passT -= dt;
@@ -681,7 +793,7 @@
             c.defOn = true; c.defS = c.cS; c.defIn = c.cIn; c.nDef++;
           }
           if (c.defOn) {
-            const g = 1 - 0.45 * rLev, t = g * (c.defIn * (W - q.def) - ln);
+            const g = 1 - 0.45 * rLev, t = g * (c.defIn * (Wf - q.def) - ln);
             if ((t - eT) * c.defIn > 0) { eT = t; evT = -g * ffv; lam = 1 - g; om = 0.9; }
           }
         }
@@ -699,7 +811,7 @@
           }
           c.yT = 1.4;
         } else if (c.yT > 0) c.yT -= dt;
-        if (c.yT > 0) { lam = 0.45 * rLev; eT = (1 - lam) * (c.ySide * (W - 0.4) - ln); evT = -(1 - lam) * ffv; om = 0.8; }
+        if (c.yT > 0) { lam = 0.45 * rLev; eT = (1 - lam) * (c.ySide * (Wf - 0.4) - ln); evT = -(1 - lam) * ffv; om = 0.8; }
       }
 
       // ---- límites: bordes y autos al costado ----
@@ -713,7 +825,7 @@
           evT = 0; lam = 1; push = true;
         }
         // un lugar fijo puede llegar hasta el borde de acá; uno que va con la trazada, hasta donde entre más adelante
-        const e0 = (lam < 0.5 ? -W - ln : eMin) - give, e1 = (lam < 0.5 ? W - ln : eMax) + give;
+        const e0 = (lam < 0.5 ? -Wf - ln : eMin) - give, e1 = (lam < 0.5 ? Wf - ln : eMax) + give;
         if (eT < e0) { eT = e0; if (lam >= 0.5) { evT = 0; lam = 1; } } else if (eT > e1) { eT = e1; if (lam >= 0.5) { evT = 0; lam = 1; } }
       }
       if (push) { om = Math.max(om, 1.5); am = 24; }    // muy cerca de otro: apurado
@@ -727,11 +839,26 @@
       const dev = Math.max(0, Math.max(Math.abs(e), 0.8 * Math.abs(eT)) - 0.6);
       tv *= 1 - Math.min(0.05, 0.012 * dev) * clamp((88 - lim) / 40, 0, 1);
       if (lam < 0.5 && v > 15) {                        // un lugar fijo se dobla con el radio de la pista, no con el de la trazada
-        const dT = clamp(eT + ln, -W, W);
+        const dT = clamp(eT + ln, -Wf, Wf);
+        let tF = tv;
         for (let g = 0; g <= 3; g++) {
           const h = g * 0.35 * v, kp = track.kap(Math.min(track.lastK, Math.floor((s + h) / ds))), ka = (1 - 0.5 * lam) * Math.abs(kp) / Math.max(0.4, 1 - kp * dT);
-          if (ka > 0.004) tv = Math.min(tv, Math.sqrt(0.96 * tab(LAT, Math.min(v, Math.sqrt(30 / ka))) / ka + 1.2 * tab(BRK, v) * h));
+          if (ka > 0.004) tF = Math.min(tF, Math.sqrt(0.96 * tab(LAT, Math.min(v, Math.sqrt(30 / ka))) / ka + 1.2 * tab(BRK, v) * h));
         }
+        // si acá no se frena (una ese), en vez de seguir el dibujo de la pista y levantar, la endereza al lado del otro
+        if (tF < 0.97 * tv && !inZ && !(c.cIn !== 0 && c.cB < s + 1.1 * v) && c.err === 0 && !slowP) {
+          lam = 1; evT = 0; eT = clamp(eT, eMin, eMax); if (lo <= hi) eT = clamp(eT, lo, hi);
+        } else tv = tF;
+      }
+      // sección cóncava: corrido hacia la pared de afuera de la curva, el piso lo empuja a doblar y puede ir más rápido que por
+      // la trazada; corrido hacia el lado malo, al revés. (La trazada ya lo tiene en su perfil.)
+      if (hasB && kNow > 1 / 400 && v > 15 && c.err === 0 && track.bowl(s) > 0.05) {
+        const sg = -Math.sign(smp.kap), bl = clamp(sg * track.sectionSlope(s, ln), -0.4, 0.4);
+        const bd = clamp(Math.min(sg * track.sectionSlope(s, c.d), sg * track.sectionSlope(s, eT + ln)), -0.4, 0.5);
+        const zk = track.kapV ? track.kapV(Math.floor(s / ds)) : 0, gn = gnAt(v, zk < 0 ? 0.5 * zk : zk), la = tab(LAT, v);
+        // por afuera, además, el arco es más abierto y la pared perdona el desvío: ahí no vale el castigo de ir fuera de la trazada
+        const out = bd > bl + 0.02 ? clamp(track.bowl(s) / 0.8, 0, 1) * (Math.min(0.05, 0.012 * dev) * clamp((88 - lim) / 40, 0, 1) + 0.5 * kNow * Math.min(Math.abs(e), 6)) : 0;
+        tv *= clamp((1 + out) * Math.sqrt(Math.max(0.5, la + gn * bd) / Math.max(0.5, la + gn * bl)), 0.9, 1.1);
       }
       if (slowP) {                                      // bandera amarilla: al lado de un auto parado se pasa con cuidado
         const vs = Math.abs(pD - c.d) < 2.9 + oEW[P] ? 14 : 38;
@@ -740,7 +867,9 @@
       c.hurry = hurry && c.err === 0;                   // para no quedar apretado usa lo que da la pista, no su ritmo
       if (c.leave && rel > 0 && c.err === 0) { c.hurry = true; tv = Math.max(tv, 0.95 * fullAt(s + v * dt)); }
       else if (c.hurry) tv = Math.max(tv, Math.min(0.95 * fullAt(s + v * dt), oV[P] + 6));
-      if (Math.abs(c.d) > track.halfWidth) tv = Math.min(tv, 0.8 * lim);
+      // solo, nadie sale de una curva más rápido que el auto real; con succión o atacando, sí se le da ese envión
+      if (c.passId < 0 && c.draft < 0.1 && !c.hurry) tv = Math.min(tv, Math.max(1.01 * vrefAt(s + v * dt), v - 3 * dt));
+      if (Math.abs(c.d) > W + 1.2) tv = Math.min(tv, 0.8 * lim);
 
       c.eT = eT; c.evT = evT; c.lam = lam; c.om = om; c.am = am;
       c.lock += (lockT - c.lock) * Math.min(1, 8 * dt);
@@ -749,17 +878,20 @@
     }
 
     function integrate(c, dt) {
-      const v = c.v, load = G + AERO * v * v;
+      const v = c.v;
       track.sample(c.s, smp);
       const lat = tab(LAT, v), brk = tab(BRK, v);
-      const use = Math.min(1, v * v * Math.abs(smp.kap) / lat);                 // agarre gastado en doblar
+      let zk = track.kapV ? track.kapV(Math.floor(c.s / ds)) : 0; if (zk < 0) zk *= 0.5;   // en una compresión hay más agarre
+      // sección cóncava: aceleración hacia el eje (la misma que al jugador). Los neumáticos ponen la diferencia
+      const slope = hasB ? gnAt(v, zk) * track.sectionSlope(c.s, c.d) : 0;
+      const use = Math.min(1, Math.abs(v * v * smp.kap + slope) / lat);         // agarre gastado en doblar
       const sk = 1 - (0.18 - 0.18 * (c.skill - 0.78) / 0.21) * spread;
-      c.draft += (c.drafting - c.draft) * Math.min(1, 2 * dt);                  // succión
+      c.draft += (c.drafting - c.draft) * Math.min(1, (c.drafting > c.draft ? 2 : 0.6) * dt);   // succión: al salir a pasar dura un rato
       // salida de curva: de la mansa del nivel a la medida en el auto del jugador (tracción y potencia)
-      const lv = c.hurry ? 1 : rLev, mv = MASS * Math.max(v, 3), res = DRAG * v * v;
-      const part = Math.min(1, Math.min(1.3 * rGrip * load, 675000 * rPow / mv) / (accOld(v) + res));   // la de los niveles bajos
-      const push = (tab(ACC, v) + res) * (part + (1 - part) * lv) * (1 - 0.45 * use * use * clamp((70 - v) / 30, 0, 1));
-      const accel = (push * sk - res * (1 - 0.35 * c.draft)) * (1 - 0.75 * c.stun);
+      // (atacando exprime lo que haya; despacio, a la salida, la diferencia entre niveles es menor que en la recta)
+      const res = DRAG * v * v, part = c.hurry ? 1 : rPow + (1 - rPow) * Math.max(0.5 * clamp((60 - v) / 30, 0, 1), c.passId >= 0 || c.passT > 0 ? 0.6 : 0);
+      const push = (tab(ACC, v) + res) * part * (1 - 0.3 * use * use * clamp((70 - v) / 30, 0, 1));
+      const accel = (push * sk - res * (1 - 0.6 * c.draft)) * (1 - 0.75 * c.stun);
       const brake = (c.emg ? 1.12 : 0.93 + 0.05 * rLev) * brk;
       let a = (c.tv - v) / dt;
       if (a > accel) a = accel; else if (a < -brake) a = -brake;
@@ -794,18 +926,20 @@
       //    lleva al camino de referencia, con demora, velocidad de giro y agarre limitados.
       const TS = 0.035, wc = c.stun > 0.4 ? 2.5 : 6, Vf = Math.max(V, 3), cf = Math.max(cp, 0.5);
       const want = c.r2 + TS * j3 + 2 * wc * (c.r1 - V * sp) + wc * wc * (c.r0 - c.d);
-      let zk = track.kapV ? track.kapV(Math.floor(c.s / ds)) : 0; if (zk < 0) zk *= 0.5;   // en una compresión hay más agarre
       const trail = 1 + (comboAt(Vf) - 1) * clamp(-c.a / 10, 0, 1);              // frenando dobla más
-      const kMax = Math.min(0.17, 1.2 * trail * latAt(Vf, zk) / (Vf * Vf));
-      const kc = clamp(((want - a * sp) / (Vf * cf) + kt * sd) / Vf, -kMax, kMax);
+      const kMax = 1.2 * trail * latAt(Vf, zk, 0) / (Vf * Vf), kS = -slope / (Vf * Vf);   // (kS: lo que dobla solo, por la pendiente)
+      const kc = clamp(((want - a * sp) / (Vf * cf) + kt * sd) / Vf, Math.max(-0.17, kS - kMax), Math.min(0.17, kS + kMax));
       c.kv += clamp((kc - c.kv) * Math.min(1, dt / TS), -0.6 * dt, 0.6 * dt);
-      c.phi = clamp(c.phi + (V * c.kv - kt * sd) * dt, -0.95, 0.95);
+      // el piloto compensa casi toda la pendiente; golpeado, no: el caño lo devuelve al medio
+      const fall = kS * (0.1 + 0.9 * c.stun) * Math.min(1, V / 10);
+      c.phi = clamp(c.phi + (V * (c.kv + fall) - kt * sd) * dt, -0.95, 0.95);
       c.stun = Math.max(0, c.stun - dt / 2);
       c.dv = V * Math.sin(c.phi);
       if (c.stuckT > 1.5 && V < 1.5) {                                            // trabado de verdad: se corre a paso de hombre
         const m = clamp(t0 - c.d, -0.9 * dt, 0.9 * dt); c.d += m; c.r0 = c.d; c.r1 = c.r2 = 0;
       }
       c.s += sd * dt; c.d += c.dv * dt;
+      const WALL = wallAt(c.s);
       if (c.d > WALL || c.d < -WALL) {
         c.d = clamp(c.d, -WALL, WALL);
         if (c.dv * c.d > 0) { c.dv *= -0.2; settle(c); }
@@ -813,7 +947,8 @@
       c.ffv = slopeAt(c.s) * sd;
 
       // 3) actitud: la trompa apunta hacia adentro según cuánto dobla (deriva trasera), algo más si acelera con ganas
-      const al = clamp(V * V * c.kv / lat, -1.1, 1.1), gas = clamp(c.a / 9, 0, 1);
+      // (lo que cuenta es la fuerza de los neumáticos: sosteniéndose en la pared del caño, la trompa apunta hacia arriba)
+      const al = clamp((V * V * c.kv + slope * Math.min(1, V / 10)) / lat, -1.1, 1.1), gas = clamp(c.a / 9, 0, 1);
       const extra = q.tail * al * Math.abs(al) * gas + q.wig * Math.sin(5.1 * time + 3 * c.ph) * Math.abs(al);
       const b = 0.105 * al + extra - 1.66 * c.kv;
       c.beta += (b - c.beta) * Math.min(1, 7 * dt);
@@ -862,14 +997,15 @@
             // en el marco de los autos: cruzando la pista en diagonal, "al costado" no es lo mismo que en (s, d)
             const tf = f.yaw, tr = r.yaw, t = 0.5 * (tf + tr), wx = 2.6 * Math.abs(tf - tr + smp.kap * gs);   // torcidos entre sí ocupan más
             const co = 1 / Math.sqrt(1 + t * t), si = t * co, dd = f.d - r.d;
-            const lat = dd * co - gs * fac * si;
+            // (de largo se usa la distancia más corta, por las dudas; para lo que se cruzan, la real: por afuera es mayor que la del eje)
+            const lat = dd * co - gs * clamp(1 - smp.kap * 0.5 * (f.d + r.d), 0.4, 1.5) * si;
             const ps = HARD_S - Math.abs(gs * fac * co + dd * si), pd = HARD_D + wx - Math.abs(lat);
             if (ps <= 0 || pd <= 0) continue;
             any = true;
             if (pd < ps && !(it > 4 && ps < 1.5)) {     // si de costado no se resuelve (tres a la par), de largo
               const sg = lat >= 0 ? 1 : -1, h = pd / co * 0.5 + 0.005;
               let nf = f.d + sg * h, nr = r.d - sg * h;
-              const lf = Math.max(W, Math.abs(f.d)), lr = Math.max(W, Math.abs(r.d));
+              const W = wAt(r.s), lf = Math.max(W, Math.abs(f.d)), lr = Math.max(W, Math.abs(r.d));
               if (Math.abs(nf) > lf) { nr -= nf - Math.sign(nf) * lf; nf = Math.sign(nf) * lf; }
               if (Math.abs(nr) > lr) { nf -= nr - Math.sign(nr) * lr; nr = Math.sign(nr) * lr; }
               f.r0 += nf - f.d; r.r0 += nr - r.d;       // el camino se corre con el auto: no hay tirón después
@@ -931,6 +1067,7 @@
       // el rival se corre; el jugador solo cambia de velocidad
       const m = pen * 0.8 + 0.01;
       c.s += (nx * ct + nz * sn) * m;
+      const WALL = wallAt(c.s);
       c.d = clamp(c.d - (nx * sn - nz * ct) * m, -WALL, WALL);
       settle(c);
       return true;
@@ -950,7 +1087,7 @@
         pV += ((player.s - pS) / dt - pV) * q;
         pDv += ((player.d - pD) / dt - pDv) * q;
       }
-      pS = player.s; pD = player.d;
+      pS = player.s; pD = player.d; pW = wAt(pS);
       if (pD * slowSide > (pV < 12 ? 0.8 : 0)) slowSide = -slowSide;
       if (RP !== RPgoal) {                              // setPace: cambia de a poco (~2 s)
         RP += clamp((RPgoal - RP) * dt, -0.08 * dt, 0.08 * dt);

@@ -13,7 +13,9 @@
   const HALF_LOCK_DEG = 450;          // eje crudo ±1 = 900° físicos de tope a tope
   const DEG = Math.PI / 180;
   const HOLD_MS = 400;
-  const DEFAULTS = { auto: false, rangeDeg: 360, ffbGain: 0.5, volume: 0.6, fov: 62, ffbInvert: false, rivals: 0.86, density: 24, speedFx: true };
+  const DEFAULTS = { auto: false, rangeDeg: 360, ffbGain: 0.5, volume: 0.6, music: 0.5, fov: 62, ffbInvert: false, rivals: 0.86, density: 24, speedFx: true,
+    filter: 'retro', nextCarBtn: -1, v: 2 };      // nextCarBtn: botón del volante para pasar de auto (-1 = ninguno) · v: versión de los ajustes
+  const CAPTURE_MS = 10000;                     // cuánto espera el botón a asignar
   const STRONG_WHEEL = /g923|g920|g29|driving force|wheel/i;
   const WEAK_WHEEL = /logitech|046d/i;
 
@@ -41,11 +43,10 @@
   const BUTTON_KEYS = ['up', 'down', 'reset', 'camera', 'pause'];
 
   const CSS = `
-/* Colores del juego (render.js, pasados a sRGB): cian del borde de pista, naranja de los pianos, rojo de las luces de
-   freno, y placas y textos del display del volante. Todo se mide en --p: un píxel de la letra. */
+/* Solo blanco y naranja (el de los pianos) sobre placas casi negras; rojo de freno para los avisos. Todo se mide en --p: un píxel de la letra. */
 .ng-ov{position:fixed;inset:0;overflow:hidden;z-index:10;cursor:default;--p:2px;--hair:1px;
-  --cyan:#3ce7ff;--orange:#ff8e34;--red:#ff271d;--ice:#f3f7f2;--sky:#a6ebff;--dim:#a3c3cd;
-  --night:#03070d;--plate:#05101a;--plate2:#071c28;--off:#16303f;color:var(--ice);
+  --orange:#ff8e34;--red:#ff271d;--ice:#f7f4ee;--dim:#b9b3aa;
+  --night:#080605;--plate:#0c0a09;--plate2:#17120f;--off:#352a22;color:var(--ice);
   --grid:linear-gradient(270deg,rgba(3,7,13,.3) var(--hair),transparent var(--hair)),linear-gradient(0deg,rgba(3,7,13,.3) var(--hair),transparent var(--hair));
   --lit:linear-gradient(270deg,rgba(3,7,13,.13) var(--hair),transparent var(--hair)),linear-gradient(0deg,rgba(3,7,13,.13) var(--hair),transparent var(--hair));
   font:700 15px/1.2 "Helvetica Neue","Arial Narrow",sans-serif;font-stretch:condensed;text-transform:uppercase;
@@ -56,14 +57,14 @@
 .ng-pkg>*{position:absolute;left:calc(var(--p)*14)}
 .ng-cut{background-color:var(--plate);background-image:var(--grid);background-size:var(--p) var(--p)}
 .ng-card{top:calc(var(--p)*9);width:calc(var(--p)*250);height:calc(var(--p)*36);display:flex;gap:calc(var(--p)*10)}
-.ng-title{margin:calc(var(--p)*-12) 0 0;color:var(--cyan)}
+.ng-title{margin:calc(var(--p)*-12) 0 0;color:var(--ice)}
 .ng-wake{flex:1;display:flex;flex-direction:column;justify-content:space-between}
-.ng-wake i{height:calc(var(--p)*9);background-color:var(--cyan)}
+.ng-wake i{height:calc(var(--p)*9);background-color:var(--orange)}
 .ng-wake i+i{opacity:.62;width:80%}
 .ng-wake i+i+i{opacity:.34;width:60%}
 .ng-strip{top:calc(var(--p)*48);width:calc(var(--p)*250);height:calc(var(--p)*12);overflow:hidden;white-space:nowrap}
 .ng-strip>div{position:absolute;inset:0;display:flex;gap:calc(var(--p)*8);padding-left:calc(var(--p)*6)}
-.ng-strip b{color:var(--cyan)}
+.ng-strip b{color:var(--ice)}
 .ng-strip .ng-snd{background-color:var(--orange);background-image:var(--grid);background-size:var(--p) var(--p);color:var(--night);
   clip-path:inset(0 0 0 0);transition:clip-path .4s cubic-bezier(.4,0,.2,1)}
 .ng-strip .ng-snd.off{clip-path:inset(0 0 0 100%)}
@@ -81,23 +82,23 @@
 .ng-item{cursor:pointer}
 .ng-item>div{padding-top:var(--top);transition:color .18s ease}
 .ng-item .ng-c1{color:var(--dim);padding-top:calc(var(--top) + var(--p)*2)}
-.ng-item .ng-c3{color:var(--sky)}
+.ng-item .ng-c3{color:var(--ice)}
 .ng-item:hover .ng-c2{color:#fff}
 .ng-item.on .ng-c1,.ng-item.on .ng-c2{color:var(--night)}
 .ng-item.on .ng-c3{color:var(--orange)}
 .ng-low{width:calc(var(--p)*250);white-space:nowrap}
 .ng-cap{display:flex;gap:calc(var(--p)*1);height:calc(var(--p)*13)}
 .ng-cap>*{padding:0 calc(var(--p)*7) 0 calc(var(--p)*6)}
-.ng-cap .ng-tag{padding-top:calc(var(--p)*1);background-color:var(--cyan);color:var(--night)}
+.ng-cap .ng-tag{padding-top:calc(var(--p)*1);background-color:var(--ice);color:var(--night)}
 .ng-line,.ng-big{background-color:var(--plate2);color:var(--ice);
-  box-shadow:inset 0 calc(var(--p)*1) 0 var(--cyan),inset 0 calc(var(--p)*2) 0 var(--plate2),inset 0 calc(var(--p)*3) 0 var(--cyan)}
+  box-shadow:inset 0 calc(var(--p)*1) 0 var(--ice),inset 0 calc(var(--p)*2) 0 var(--plate2),inset 0 calc(var(--p)*3) 0 var(--ice)}
 .ng-line{height:calc(var(--p)*30);margin-top:calc(var(--p)*1);overflow:hidden}
 .ng-val{padding:calc(var(--p)*3) 0 0 calc(var(--p)*7)}
 .ng-line.set .ng-val{color:var(--orange)}
 .ng-sub{display:flex;height:calc(var(--p)*13);padding-left:calc(var(--p)*3);color:var(--ice)}
 .ng-opt{cursor:pointer;height:100%;padding:calc(var(--p)*1) calc(var(--p)*2) 0;box-sizing:border-box;transition:color .15s ease,background-color .15s ease}
-.ng-opt:hover{color:var(--cyan)}
-.ng-opt.on{background-color:var(--cyan);color:var(--night)}
+.ng-opt:hover{color:var(--orange)}
+.ng-opt.on{background-color:var(--orange);color:var(--night)}
 .ng-note{padding:calc(var(--p)*1) calc(var(--p)*4) 0;color:var(--dim)}
 .ng-track{position:relative;width:calc(var(--p)*240);margin-left:calc(var(--p)*3);height:100%;cursor:pointer;touch-action:none}
 .ng-seg{position:absolute;inset:calc(var(--p)*3) 0;background:var(--off);
@@ -109,7 +110,7 @@
   height:calc(var(--p)*26);padding:calc(var(--p)*1) 0 0 calc(var(--p)*6);color:var(--ice)}
 .ng-hints>span{display:flex;gap:calc(var(--p)*4);height:calc(var(--p)*12)}
 .ng-hints .ng-wide{grid-column:1 / 3}
-.ng-hints b{color:var(--cyan)}
+.ng-hints b{color:var(--orange)}
 .ng-dial{position:relative;width:calc(var(--p)*21);height:calc(var(--p)*7);margin-top:calc(var(--p)*3);background:var(--off)}
 .ng-dial i{position:absolute;left:calc(var(--p)*9);top:0;bottom:0;width:calc(var(--p)*3);background:var(--ice);transition:background-color .2s ease}
 .ng-dial i.on{background:var(--orange)}
@@ -123,9 +124,9 @@
 .ng-fill{left:50%;width:0}
 .ng-scale{display:flex;justify-content:space-between;color:var(--dim)}
 .ng-holdw{height:calc(var(--p)*2);margin:calc(var(--p)*4) 0 calc(var(--p)*1);background:var(--off)}
-.ng-hold{height:100%;width:0;background:var(--cyan)}
+.ng-hold{height:100%;width:0;background:var(--ice)}
 .ng-read{min-height:calc(var(--p)*12);color:var(--orange)}
-.ng-warn{min-height:calc(var(--p)*12);color:var(--sky)}
+.ng-warn{min-height:calc(var(--p)*12);color:var(--ice)}
 .ng-warn.bad{color:var(--red)}
 .ng-row{display:flex;flex-wrap:wrap;gap:calc(var(--p)*2) calc(var(--p)*1);margin-top:calc(var(--p)*5)}
 .ng-ov button{font:inherit;color:var(--ice);background-color:var(--plate2);border:0;height:calc(var(--p)*14);
@@ -173,12 +174,17 @@
     if (o.rangeDeg === 360 || o.rangeDeg === 540 || o.rangeDeg === 900) s.rangeDeg = o.rangeDeg;
     if (Number.isFinite(o.ffbGain)) s.ffbGain = clamp(o.ffbGain, 0, 1);
     if (Number.isFinite(o.volume)) s.volume = clamp(o.volume, 0, 1);
+    if (Number.isFinite(o.music)) s.music = clamp(o.music, 0, 1);
     if (Number.isFinite(o.fov)) s.fov = clamp(o.fov, 40, 90);
     if ([0.78, 0.86, 0.94, 1.02, 1.1, 1.16].indexOf(o.rivals) >= 0) s.rivals = o.rivals;
     if ([0, 8, 16, 24, 36, 48].indexOf(o.density) >= 0) s.density = o.density;
-    if (typeof o.filter === 'string') s.filter = o.filter;
+    // v2: el filtro pasa a ser Broadcast '89 una sola vez; desde ahí manda lo que se elija
+    const migrated = o.v >= 2;
+    if (migrated && typeof o.filter === 'string') s.filter = o.filter;
+    if (Number.isInteger(o.nextCarBtn) && o.nextCarBtn >= 0) s.nextCarBtn = o.nextCarBtn;
     if (typeof o.speedFx === 'boolean') s.speedFx = o.speedFx;
     if (typeof o.body === 'string') s.body = o.body;   // se valida contra NG.BODIES al armar el menú
+    if (!migrated) store.set(SETTINGS_KEY, s);
     return s;
   }
 
@@ -213,13 +219,36 @@
     // external: true = el menú lo dibuja el renderer a partir de `view`; acá no se muestra nada (ni hay mouse).
     // view: lo que tiene que verse (ver syncView); null al manejar.
     const api = { state: 'menu', settings, poll, onStart: null, onChange: null, onPause: null,
-      onGesture: null, onMenu: null, menuFocus: '', view: null };
+      onGesture: null, onMenu: null, onUi: null, menuFocus: '', view: null, quick: null };
+    // onUi(kind, dir): opcional, en cada interacción del menú, la pausa y la calibración (para los sonidos).
+    //   'move' | 'change' (dir = +1 | -1) | 'select' | 'back' | 'open'. Cada tipo, a lo sumo 12 veces por segundo.
+    const uiLast = {};
+    function uiEvent(kind, dir) {
+      const now = performance.now();
+      if (!api.onUi || now - uiLast[kind] < 83) return;
+      uiLast[kind] = now;
+      api.onUi(kind, dir);
+    }
+    // Pantalla de entrada (state 'intro'): espera el primer gesto (click, tecla o botón del volante) y a los `dur` segundos
+    // pasa sola al menú. Entre el gesto y la apertura hay una espera (NG.INTRO_HOLD).
+    // intro = { t: s desde la carga, hold: 0..1 de la espera (1 una vez arrancada), tc: s desde que arrancó (-1 = todavía no), dur }.
+    // onIntro: opcional, una vez, en el gesto (sincrónico si vino de teclado o mouse), después de onGesture.
+    // onIntroStart: opcional, una vez, al terminar la espera. pointer: el puntero, de -1 a 1, con y hacia arriba.
+    const born = performance.now();
+    let introAt = -1, introPad = false;      // cuándo fue el gesto; botón que ya venía apretado al aparecer el volante
+    const introDur = () => (Number.isFinite(NG.INTRO_DUR) ? NG.INTRO_DUR : 11);
+    let introRun = -1;                       // cuándo terminó la espera y arrancó la apertura
+    const introHold = () => (Number.isFinite(NG.INTRO_HOLD) ? NG.INTRO_HOLD : 1.3);
+    api.intro = { t: 0, tc: -1, hold: 0, dur: introDur() };
+    api.onIntroStart = null;
+    api.onIntro = null;
+    api.pointer = { x: 0, y: 0, inside: false };
     let external = false;
     Object.defineProperty(api, 'external', { enumerable: true, get: () => external, set(v) {
       if (!!v === external) return;
       external = !!v;
       overlay.classList.toggle('ng-ext', external);
-      if (api.state !== 'driving') { overlay.style.pointerEvents = external ? 'none' : 'auto'; redraw(); syncView(); }
+      if (api.state !== 'driving' && api.state !== 'intro') { overlay.style.pointerEvents = external ? 'none' : 'auto'; redraw(); syncView(); }
     } });
 
     // ---------- gamepad ----------
@@ -255,6 +284,7 @@
         firstRaw = p ? Array.from(p.axes) : [];
         moved = firstRaw.map(() => false);
         prevBtn = p ? Array.from(p.buttons, btnDown) : [];
+        introPad = prevBtn.indexOf(true) >= 0;       // el navegador muestra el volante recién con el primer botón
         edge = prevBtn.map(() => false);
         if (p) {
           const c = store.get(CAL_PREFIX + p.id);
@@ -301,9 +331,16 @@
     const down = (list) => held.has(list[0]) || held.has(list[1]);
     const clearQueued = () => { qUp = qDown = qReset = qCam = false; };
 
+    const stale = new Set();        // teclas que vienen apretadas desde la entrada: su repetición no cuenta en el menú
     function onKeyDown(e) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const code = e.code;
+      if (api.state === 'intro') {
+        stale.add(code);
+        if (DRIVE_KEYS.has(code) || code === 'Space' || code === 'Enter' || code === 'Tab') e.preventDefault();
+        return;
+      }
+      if (e.repeat && stale.has(code)) { e.preventDefault(); return; }
       if (api.state === 'driving') {
         if (DRIVE_KEYS.has(code)) { held.add(code); out.source = 'keys'; e.preventDefault(); return; }
         const once = !e.repeat;
@@ -311,6 +348,8 @@
         else if (code === 'KeyQ' || code === 'KeyZ' || code === 'PageDown') { if (once) qDown = true; }
         else if (code === 'KeyR') { if (once) qReset = true; }
         else if (code === 'KeyC') { if (once) qCam = true; }
+        else if (code === 'KeyB') { if (once) nextCar(); }
+        else if (code in K_QUICK) { if (once) quickKey = quickTap = K_QUICK[code]; }
         else if (code === 'Escape' || code === 'KeyP') { if (once) pauseGame(); }
         else if (code !== 'Space' && code !== 'Enter') return;
         e.preventDefault();
@@ -333,16 +372,18 @@
         return;
       }
 
+      if (code === 'KeyB') { e.preventDefault(); if (!e.repeat) { setHand('keys'); nextCar(); } return; }
       if (dir < 0 && !isEnter && code !== 'Escape' && code !== 'KeyP' && code !== 'Tab' && code !== 'Home') return;
       if (code === 'KeyP' && api.state !== 'paused') return;
       e.preventDefault();
       setHand('keys');
-      if (dir >= 0) nav(dir);
+      if (capture.on && (isEnter || code === 'Escape')) { endCapture(); uiEvent('back'); }      // dejar de esperar el botón
+      else if (dir >= 0) nav(dir);
       else if (code === 'Tab') nav(e.shiftKey ? UP : DOWN);
       else if (isEnter) go('keys');
-      else if (code === 'Home') setFocus(0);
-      else if (api.state === 'paused') startDriving();      // Esc / P
-      else setFocus(0);                                     // Esc en el menú: al principio
+      else if (code === 'Home') toTop();
+      else if (api.state === 'paused') { uiEvent('back'); startDriving(); }      // Esc / P
+      else toTop();                                         // Esc en el menú: al principio
     }
 
     // calibración: botones (con o sin DOM). bi = el elegido
@@ -357,10 +398,14 @@
     function moveButton(dir) {
       for (let k = 1, n = btns.length; k <= n; k++) {
         const b = btns[(bi + dir * k + n * k) % n];
-        if (!b.off) { selectButton(b); return; }
+        if (!b.off) { if (b !== btns[bi]) uiEvent('move'); selectButton(b); return; }
       }
     }
-    function pressButton() { const b = btns[bi]; if (b && !b.off) b.fn(); }
+    function runButton(b) {
+      if (b.id !== 'back' && b.id !== 'cancel' && b.id !== 'exit') uiEvent('select');      // esos avisan solos: 'back'
+      b.fn();
+    }
+    function pressButton() { const b = btns[bi]; if (b && !b.off) runButton(b); }
 
     // ---------- estados ----------
     function setState(s) {
@@ -368,7 +413,8 @@
       held.clear();
       clearQueued();
       disarm();
-      if (s === 'driving') {
+      closeQuick();
+      if (s === 'driving' || s === 'intro') {
         if (document.activeElement && overlay.contains(document.activeElement)) document.activeElement.blur();
         overlay.style.display = 'none';
         overlay.style.pointerEvents = 'none';
@@ -395,6 +441,7 @@
       setState('paused');
       showPaused();
       if (api.onPause) api.onPause();
+      uiEvent('open');
     }
 
     // Sin calibrar, arrancar pasa primero por la calibración. Si la cancelaste, con teclado se puede correr igual.
@@ -424,6 +471,7 @@
     let hintText = '';              // la leyenda de controles, en un renglón (para view)
     let hand = 'keys';              // con qué se tocó el menú por última vez: 'wheel' | 'keys'
     let gestured = false;
+    const capture = { on: false, msg: '', until: 0 };      // esperando el botón de "next car"
 
     function el(tag, cls, text, parent) {
       const n = document.createElement(tag);
@@ -477,7 +525,7 @@
       if (parent) {
         b.el = put(el('button', 'ng-cut', null, parent), label, 1);
         b.el.type = 'button';
-        b.el.addEventListener('click', fn);
+        b.el.addEventListener('click', () => runButton(b));
         b.el.addEventListener('focus', () => selectButton(b));
       }
       return b;
@@ -489,6 +537,7 @@
       items = [];
       btns = [];
       bi = 0;
+      capture.on = false;
     }
     const focus = (b) => b.focus({ preventScroll: true });
 
@@ -503,7 +552,7 @@
       if (!Array.isArray(b) || !b.length) delete settings.body;
       else if (!b.some((x) => x.id === settings.body)) settings.body = b[0].id;
       if (Array.isArray(f) && f.length && !f.some((x) => x.id === settings.filter)) {
-        settings.filter = (f.find((x) => x.id === 'casco') || f[0]).id;
+        settings.filter = (f.find((x) => x.id === DEFAULTS.filter) || f[0]).id;
       }
     }
 
@@ -511,26 +560,33 @@
     const pick = (sec, id, label, options, note) => ({ sec, id, label, options, note });
     const slide = (sec, id, label, min, max, step, scale, unit) => ({ sec, id, label, min, max, step, scale, unit });
 
-    function settingItems() {
+    const nameOf = (x) => x.name || x.nombre || x.id;
+    // si render.js no trae filtros, los de siempre
+    const FILTERS = [{ id: 'limpio', name: 'Clean' }, { id: 'casco', name: 'Helmet' }, { id: 'retro', name: "Broadcast '89" }, { id: 'fosforo', name: 'Phosphor' }];
+
+    function settingItems() {       // las listas se leen cada vez: carrocerías y filtros nuevos aparecen solos
       checkLists();
       const L = [];
-      const bodies = NG.BODIES, filters = NG.FILTERS;
+      const bodies = NG.BODIES, filters = NG.FILTERS || FILTERS;
       if (Array.isArray(bodies) && bodies.length) {
-        L.push(pick('car', 'body', 'Body', bodies.map((b) => [b.nombre, b.id]),
+        L.push(pick('car', 'body', 'Body', bodies.map((b) => [nameOf(b), b.id]),
           () => ((bodies.find((b) => b.id === settings.body) || {}).clase === 'lmp' ? 'LMP class' : 'Formula class')));
       }
       L.push(pick('rivals', 'rivals', 'Level', [['Easy', 0.78], ['Normal', 0.86], ['Hard', 0.94], ['Fierce', 1.02], ['Brutal', 1.1], ['Impossible', 1.16]]));
       L.push(pick('rivals', 'density', 'Count', [['None', 0], ['Few', 8], ['Some', 16], ['Normal', 24], ['Many', 36], ['Swarm', 48]]));
       if (Array.isArray(filters) && filters.length) {
-        L.push(pick('image', 'filter', 'Filter', filters.map((x) => [x.nombre, x.id])));
+        L.push(pick('image', 'filter', 'Filter', filters.map((x) => [nameOf(x), x.id])));
         L.push(pick('image', 'speedFx', 'Speed FX', [['Off', false], ['On', true]]));
       }
       L.push(slide('image', 'fov', 'Field of view', 40, 90, 1, 1, '°'));
       L.push(slide('sound', 'volume', 'Volume', 0, 100, 5, 100, ' %'));
+      L.push(slide('sound', 'music', 'Music', 0, 100, 5, 100, ' %'));
       L.push(slide('wheel', 'ffbGain', 'Force', 0, 100, 5, 100, ' %'));
       L.push(pick('wheel', 'ffbInvert', 'Invert force', [['Off', false], ['On', true]], () => 'only if it pulls the wrong way'));
       L.push(pick('wheel', 'rangeDeg', 'Rotation', [['360°', 360], ['540°', 540], ['900°', 900]], () => 'lock to lock'));
       L.push(pick('wheel', 'auto', 'Gearbox', [['Manual', false], ['Auto', true]]));
+      L.push({ sec: 'wheel', id: 'nextCar', label: 'Next car button', verb: 'assign', run: startCapture, text: captureText,
+        note: () => (capture.on ? 'same button again to clear it' : 'switch cars on the fly, or key B') });
       L.push({ sec: 'wheel', id: 'calibrate', label: 'Calibrate', verb: 'calibrate', run: () => startWizard(api.state),
         note: () => (pad ? 'about twenty seconds' : 'first, press a wheel button') });
       return L;
@@ -549,7 +605,7 @@
       const p = ui.pkg = el('div', 'ng-pkg', null, overlay);
       // placa de título: el nombre y su estela de tres franjas
       const card = el('div', 'ng-card', null, p);
-      const h1 = put(el('h1', 'ng-title', null, card), title, 4, false, 0, { bold: true, shadow: '#0b2a38' });
+      const h1 = put(el('h1', 'ng-title', null, card), title, 4, false, 0, { bold: true, shadow: '#3a2413' });
       h1.style.textTransform = 'none';
       const wake = el('div', 'ng-wake', null, card);
       for (let i = 0; i < 3; i++) el('i', 'ng-cut', null, wake);
@@ -563,7 +619,7 @@
       ui.list.tabIndex = -1;
       ui.list.setAttribute('role', 'listbox');
       ui.list.setAttribute('aria-label', title);
-      for (const it of items) it.bg = cells('ng-bg', !it.run, ' ng-cut');
+      for (const it of items) it.bg = cells('ng-bg', !it.run || it.text, ' ng-cut');
       ui.hi = cells('ng-hi', true, ' ng-cut');
       items.forEach((it, i) => buildItem(it, i));
       ui.low = el('div', 'ng-low', null, p);
@@ -593,18 +649,19 @@
     }
 
     function buildItem(it, i) {
-      const row = it.row = cells('ng-item', !it.run);
+      const row = it.row = cells('ng-item', !it.run || it.text);
       row.id = 'ng-' + it.id;
       row.setAttribute('role', 'option');
       put(row.children[0], String(i + 1).padStart(2, '0'), 1, true);
       put(row.children[1], TOWER[it.id] || it.label, 1);
-      if (!it.run) it.val = put(el('div', null, null, row.children[2]), valueText(it), 1);
+      if (!it.run || it.text) it.val = put(el('div', null, null, row.children[2]), valueText(it), 1);
       row.addEventListener('click', () => {
         setHand('keys');
         const was = fi === i;
         setFocus(i);
-        if (it.run) it.run('keys');
+        if (it.run) runItem(it, 'keys');
         else if (was) cycle(it);
+        else uiEvent('move');
       });
     }
 
@@ -658,6 +715,7 @@
 
     const optIndex = (it) => it.options.findIndex((o) => o[1] === settings[it.id]);
     function valueText(it) {
+      if (it.text) return it.text();
       if (it.scale) return Math.round(settings[it.id] * it.scale) + it.unit;
       const o = it.options[optIndex(it)];
       return o ? o[0] : '';
@@ -715,7 +773,7 @@
       api.menuFocus = f.id;
       if (!ui.hi) return;
       ui.hi.style.transform = 'translateY(' + f.y + 'px)';
-      ui.hi.classList.toggle('wide', !!f.run);
+      ui.hi.classList.toggle('wide', !!f.run && !f.text);
       for (const it of items) {
         it.row.classList.toggle('on', it === f);
         it.row.setAttribute('aria-selected', String(it === f));
@@ -732,6 +790,7 @@
     function setFocus(i) {
       i = clamp(i, 0, items.length - 1);
       if (i === fi) return;
+      endCapture();
       fi = i;
       dial.armed = false;           // lo que venías girando no sigue de largo en el ítem nuevo
       dial.mode = 0;
@@ -742,6 +801,8 @@
 
     function setValue(it, v, dir) {
       if (settings[it.id] === v) return;
+      const at = (x) => (it.options ? it.options.findIndex((o) => o[1] === x) : x);
+      uiEvent('change', dir || (at(v) > at(settings[it.id]) ? 1 : -1));
       settings[it.id] = v;
       if (it.val) put(it.val, valueText(it), 1);
       if (it === items[fi]) syncLower();
@@ -749,17 +810,97 @@
       changed();
     }
 
-    function adjust(dir) {          // un paso; en los extremos se queda
-      const it = items[fi];
-      if (it.options) {
-        const n = it.options.findIndex((o) => o[1] === settings[it.id]);
-        const m = clamp(n + dir, 0, it.options.length - 1);
-        setValue(it, it.options[m][1], dir);
-      } else if (it.scale) {
-        const u = Math.round(settings[it.id] * it.scale), s = it.step;
-        const n = dir > 0 ? Math.floor(u / s) * s + s : Math.ceil(u / s) * s - s;
-        setValue(it, clamp(n, it.min, it.max) / it.scale, dir);
+    function stepValue(it, dir) {      // el valor a un paso; en los extremos, el mismo
+      if (it.options) return it.options[clamp(optIndex(it) + dir, 0, it.options.length - 1)][1];
+      const u = Math.round(settings[it.id] * it.scale), s = it.step;
+      return clamp(dir > 0 ? Math.floor(u / s) * s + s : Math.ceil(u / s) * s - s, it.min, it.max) / it.scale;
+    }
+    function adjust(dir, it = items[fi]) {
+      if (it.options || it.scale) setValue(it, stepValue(it, dir), dir);
+    }
+
+    // ---------- selector rápido en carrera (cruceta, o I J K L) ----------
+    // quick = null, o { label, value, prevLabel, nextLabel, prevValue, nextValue, a, moveT, moveDir, changeT, changeDir, index, count }
+    // Las mismas filas de valor del menú, sin dar la vuelta (vecino null en los extremos). El primer toque solo lo muestra.
+    const QUICK_IN = 0.12, QUICK_OUT = 0.7;       // s: aparece rápido, se va despacio
+    const QUICK_NO = ['rangeDeg', 'ffbInvert'];   // en plena curva son peligrosos con un volante real: solo en el menú
+    const K_QUICK = { KeyI: UP, KeyK: DOWN, KeyJ: LEFT, KeyL: RIGHT };
+    const QV = { label: '', value: '', prevLabel: null, nextLabel: null, prevValue: null, nextValue: null, a: 0,
+      moveT: 99, moveDir: 0, changeT: 99, changeDir: 0, index: 0, count: 0 };
+    let quickRows = [], quickI = 0, quickId = '', quickRaw;      // quickId: la última usada
+    let quickLin = 0, quickTill = 0, quickAct = -2, quickNext = Infinity;      // quickAct -2 = esperar a que suelten
+    let quickKey = -1, quickTap = -1;             // tecla mantenida y toque pendiente (por si se suelta antes del cuadro)
+
+    function closeQuick() {
+      quickLin = QV.a = quickTill = 0; quickAct = -2; quickKey = quickTap = -1; quickNext = Infinity;
+      api.quick = null;
+    }
+    function quickText() {          // textos: solo cuando cambia la fila o el valor
+      const it = quickRows[quickI], name = (i) => (quickRows[i] ? upper(TOWER[quickRows[i].id] || quickRows[i].label) : null);
+      const near = (dir) => {
+        const v = stepValue(it, dir);
+        if (v === settings[it.id]) return null;
+        return shown(it, it.scale ? Math.round(v * it.scale) + it.unit : it.options[clamp(optIndex(it) + dir, 0, it.options.length - 1)][0]);
+      };
+      quickId = it.id;
+      quickRaw = settings[it.id];
+      QV.label = name(quickI); QV.prevLabel = name(quickI - 1); QV.nextLabel = name(quickI + 1);
+      QV.value = shown(it, valueText(it)); QV.prevValue = near(-1); QV.nextValue = near(1);
+      QV.index = quickI; QV.count = quickRows.length;
+    }
+    function quickDo(a) {
+      if (a === UP || a === DOWN) {
+        const dir = a === UP ? -1 : 1, i = clamp(quickI + dir, 0, quickRows.length - 1);
+        if (i === quickI) return;
+        quickI = i;
+        quickText();
+        QV.moveT = 0; QV.moveDir = dir; QV.changeT = 99; QV.changeDir = 0;
+        uiEvent('move');
+      } else {
+        QV.changeDir = a === LEFT ? -1 : 1;
+        adjust(QV.changeDir, quickRows[quickI]);
       }
+    }
+    function quickFrame(now, dt) {
+      const hat = readHat();
+      prevHat = hat;                  // que al pausar no cuente como recién apretada
+      let act = hat >= 0 ? hat : quickKey;
+      if (act < 0 && pad && pad.mapping === 'standard') {
+        for (let i = 12; i <= 15; i++) if (prevBtn[i] && !(cal && BUTTON_KEYS.some((k) => cal[k] === i))) act = i - 12;
+      }
+      const tap = quickTap;
+      quickTap = -1;
+      const hit = tap >= 0 ? tap : act >= 0 && quickAct !== -2 && act !== quickAct ? act : -1;
+      if (act < 0) quickAct = -1; else if (quickAct !== -2) quickAct = act;
+
+      if (hit >= 0) {
+        const seen = QV.a >= 0.5 && api.quick;          // yéndose pero todavía a la vista: el toque ya cuenta
+        if (!seen) {
+          quickRows = settingItems().filter((it) => !it.run && !QUICK_NO.includes(it.id));
+          if (!quickRows.length) return;
+          quickI = Math.max(0, quickRows.findIndex((it) => it.id === quickId));
+          quickText();
+          QV.moveT = QV.changeT = 99; QV.moveDir = QV.changeDir = 0;
+          quickNext = Infinity;       // el toque que lo abre no repite
+        } else {
+          quickDo(hit);
+          quickNext = now + REP_FIRST;
+        }
+      } else if (act >= 0 && quickLin > 0 && now >= quickNext) { quickNext = now + REP_NEXT; quickDo(act); }
+      if (act < 0) quickNext = Infinity;
+
+      const hide = (Number.isFinite(NG.QUICK_HIDE) ? NG.QUICK_HIDE : 3) * 1000;
+      if (hit >= 0 || (act >= 0 && quickLin > 0)) quickTill = now + hide;
+      if (!quickRows.length || (quickLin <= 0 && now >= quickTill)) { api.quick = null; return; }
+      QV.moveT += dt; QV.changeT += dt;
+      if (settings[quickId] !== quickRaw) {             // también si lo cambió otro (el botón de "next car")
+        quickText();
+        QV.changeT = 0;
+        if (!QV.changeDir) QV.changeDir = 1;
+      }
+      quickLin = clamp(quickLin + (now < quickTill ? dt / QUICK_IN : -dt / QUICK_OUT), 0, 1);
+      QV.a = quickLin * quickLin * (3 - 2 * quickLin);
+      api.quick = quickLin > 0 ? QV : null;
     }
     function cycle(it) {            // botón o click: la opción siguiente, en ronda
       if (!it.options) return;
@@ -768,13 +909,61 @@
     }
 
     function nav(a) {
+      const was = fi;
       if (a === UP) setFocus(fi - 1);
       else if (a === DOWN) setFocus(fi + 1);
       else adjust(a === LEFT ? -1 : 1);
+      if (fi !== was) uiEvent('move');
     }
+    function toTop() { if (fi > 0) uiEvent('back'); setFocus(0); }
+    function runItem(it, src) { uiEvent(it.id === 'menu' ? 'back' : 'select'); it.run(src); }
     function go(src) {              // acelerador / Enter: acción enfocada; sobre un valor, arrancar o seguir
       const it = items[fi];
-      (it.run ? it : items[0]).run(src);
+      runItem(it.run ? it : items[0], src);
+    }
+
+    // ---------- cambiar de auto en el lugar ----------
+    function nextCar() {
+      const L = NG.BODIES;
+      if (!Array.isArray(L) || !L.length) return;
+      const id = L[(L.findIndex((b) => b.id === settings.body) + 1) % L.length].id;
+      const it = items.find((x) => x.id === 'body');
+      if (it) setValue(it, id, 1);
+      else if (id !== settings.body) { settings.body = id; changed(); }
+    }
+    // un botón ya usado por la calibración (o la cruceta) no se puede asignar, y si coincide manda el otro
+    const taken = (i) => (!!cal && BUTTON_KEYS.some((k) => cal[k] === i)) || btnAct(i) >= 0;
+    const carEdge = () => settings.nextCarBtn >= 0 && edge[settings.nextCarBtn] === true && !taken(settings.nextCarBtn);
+
+    function captureText() {
+      return capture.on ? capture.msg : settings.nextCarBtn >= 0 ? 'Button ' + (settings.nextCarBtn + 1) : 'Not set';
+    }
+    function showCapture() {
+      const it = items.find((x) => x.id === 'nextCar');
+      if (it && it.val) put(it.val, captureText(), 1);
+      if (items.length) syncLower();
+      hints();
+    }
+    function startCapture() {
+      capture.on = true; capture.msg = 'Press one'; capture.until = performance.now() + CAPTURE_MS;
+      thrP.armed = brkP.armed = false;
+      showCapture();
+    }
+    function endCapture() {
+      if (!capture.on) return;
+      capture.on = false;
+      showCapture();
+    }
+    function captureFrame(now, wheel, wBrk) {
+      if (pad && anyEdge >= 0) {
+        const i = anyEdge;
+        if (taken(i)) { capture.msg = 'In use'; capture.until = now + CAPTURE_MS; showCapture(); return; }
+        settings.nextCarBtn = i === settings.nextCarBtn ? -1 : i;      // el mismo de nuevo: lo borra
+        endCapture();
+        changed();
+        uiEvent('select');
+      } else if (wheel && press(brkP, wBrk, now)) { endCapture(); uiEvent('back'); }
+      else if (now > capture.until) endCapture();
     }
 
     // ---------- textos al pie ----------
@@ -813,6 +1002,12 @@
         say('hold a button or esc', 'cancel', true);
         return;
       }
+      if (capture.on) {
+        say('press', 'a wheel button', true);
+        say(wheel && cal ? 'brake or esc' : 'esc', 'cancel', true);
+        return;
+      }
+      if (!items.length) return;             // manejando o en la entrada no hay menú (el volante puede aparecer igual)
       const it = items[fi], isVal = !it.run;
       const verb = (it.run ? it : items[0]).verb;
       if (wheel && cal) {
@@ -832,7 +1027,7 @@
         say('enter', verb);
         if (api.state === 'paused') say('esc', 'resume');
         else if (fi > 0) say('esc', 'back');
-        if (external && api.state === 'paused') { say('R', 'reset'); say('C', 'camera'); say('E Q', 'gears'); }
+        if (external && api.state === 'paused') { say('R', 'reset'); say('C', 'camera'); say('B', 'next car'); say('E Q', 'gears'); }
       }
     }
 
@@ -858,7 +1053,7 @@
 
     function showPaused(focusId) {
       const list = [{ id: 'resume', label: 'Resume', verb: 'resume', run: startDriving,
-        note: () => (hand === 'wheel' && pad ? 'the display warns of the next corner' : 'R reset, C camera, E Q gears, Esc pause') }].concat(settingItems());
+        note: () => (hand === 'wheel' && pad ? 'the display warns of the next corner' : 'R reset, C camera, B next car, E Q gears') }].concat(settingItems());
       if (api.onMenu) list.push({ sec: 'session', id: 'menu', label: 'Main menu', verb: 'exit', run: backToMenu });
       buildScreen('FFx4', list, focusId || 'resume');   // la pausa se ve igual que el menú principal
     }
@@ -876,6 +1071,7 @@
       showStep();
     }
     function cancelWizard() {
+      uiEvent('back');
       const origin = wiz.origin;
       if (!wiz.done) calDeclined = true;
       const id = wiz.done || cal ? 'calibrate' : null;
@@ -905,7 +1101,7 @@
         kind: isAct ? 'action' : it.options ? 'choice' : 'slider', options: it.options ? it.options.map((o) => shown(it, o[0])) : null, index: -1, frac: 0 };
     }
     function syncView() {
-      if (api.state === 'driving') { api.view = null; return; }
+      if (api.state === 'driving' || api.state === 'intro') { api.view = null; return; }
       const calib = api.state === 'calibrating', src = calib ? btns : items;
       vDirty = false;
       if (vPad !== padKey || vCal !== cal) { vPad = padKey; vCal = cal; vStatus = upper(statusText()); }
@@ -921,13 +1117,14 @@
       }
       if (!calib) {
         for (let i = 0; i < items.length; i++) {
-          const it = items[i], raw = it.run ? null : settings[it.id];
+          const it = items[i], raw = it.text ? it.text() : it.run ? null : settings[it.id];
           if (raw === vRaw[i]) continue;
           vRaw[i] = raw;
-          if (it.run) continue;
+          if (it.run && !it.text) continue;
           const r = V.rows[i];
           r.value = shown(it, valueText(it));
-          if (it.options) r.index = optIndex(it);
+          if (it.text) { /* acción con texto: solo el valor */ }
+          else if (it.options) r.index = optIndex(it);
           else r.frac = clamp((raw * it.scale - it.min) / (it.max - it.min), 0, 1);
           vDirty = true;
         }
@@ -1025,7 +1222,7 @@
     }
 
     function skipStep() { wiz.data[STEPS[wiz.step].id] = -1; nextStep(); }
-    function prevStep() { wiz.step--; showStep(); }
+    function prevStep() { uiEvent('back'); wiz.step--; showStep(); }
 
     function confirmRest() {
       if (!wiz || wiz.done || wiz.step !== 0 || !pad) return;
@@ -1034,12 +1231,14 @@
     }
 
     function nextStep() {
+      uiEvent('select');             // paso confirmado (si vino de un botón, ya avisó y no se repite)
       wiz.step++;
       if (wiz.step < STEPS.length) { showStep(); return; }
       const d = wiz.data;
       const c = { steer: d.steer, thr: d.thr, brk: d.brk };
       BUTTON_KEYS.forEach((k) => { c[k] = d[k] == null ? -1 : d[k]; });
       cal = c;
+      if (BUTTON_KEYS.some((k) => c[k] === settings.nextCarBtn && c[k] >= 0)) { settings.nextCarBtn = -1; changed(); }
       out.source = 'wheel';
       hand = 'wheel';
       if (pad) store.set(CAL_PREFIX + pad.id, c);
@@ -1272,19 +1471,26 @@
     }
 
     function menuFrame(now, wheel, wDeg, wThr, wBrk) {
+      if (capture.on) { captureFrame(now, wheel, wBrk); return; }
       if (!pad) return;
-      if (api.state === 'paused' && cal && anyEdge >= 0 && edge[cal.pause]) { startDriving(); return; }
+      if (carEdge()) {              // cambia el auto y no cuenta como "elegir"
+        setHand('wheel');
+        nextCar();
+        edge[settings.nextCarBtn] = false;
+        anyEdge = edge.indexOf(true);
+      }
+      if (api.state === 'paused' && cal && anyEdge >= 0 && edge[cal.pause]) { uiEvent('back'); startDriving(); return; }
       const st = api.state;
       const other = arrows(now, nav);
       if (other >= 0) {
-        if (!wheel && st === 'menu') startWizard('menu');     // sin calibrar: cualquier botón calibra
-        else if (items[fi].run) items[fi].run('wheel');
+        if (!wheel && st === 'menu') { uiEvent('select'); startWizard('menu'); }     // sin calibrar: cualquier botón calibra
+        else if (items[fi].run) runItem(items[fi], 'wheel');
         else cycle(items[fi]);
         if (api.state !== st) return;
       }
       if (!wheel) return;
       if (press(thrP, wThr, now)) { setHand('wheel'); go('wheel'); return; }
-      if (press(brkP, wBrk, now)) { setHand('wheel'); setFocus(0); }
+      if (press(brkP, wBrk, now)) { setHand('wheel'); toTop(); }
       dialFrame(wDeg, now);
     }
 
@@ -1341,6 +1547,7 @@
       out.brake = driving ? (useWheel ? wBrk : kBrk) : 0;
 
       if (driving) {
+        if (pad && anyEdge >= 0 && carEdge()) nextCar();
         if (cal && anyEdge >= 0) {
           if (edge[cal.up]) qUp = true;
           if (edge[cal.down]) qDown = true;
@@ -1349,11 +1556,14 @@
           if (edge[cal.pause]) pauseGame();
         }
         if (api.state === 'driving') {
+          quickFrame(now, dt);
           out.shiftUp = qUp; out.shiftDown = qDown; out.reset = qReset; out.camera = qCam;
           clearQueued();
         } else {
           out.throttle = out.brake = 0;
         }
+      } else if (api.state === 'intro') {
+        introFrame(now);             // al pasar al menú, este cuadro no lo toca: los botones apretados ya no son flanco
       } else if (api.state === 'calibrating') {
         if (wiz.done) {
           wizLevel = wThr > 0.03 ? wThr : wBrk > 0.03 ? wBrk : wSteer;      // un solo medidor: el pedal pisado o el volante
@@ -1374,22 +1584,76 @@
       return out;
     }
 
+    // ---------- entrada ----------
+    function startIntro() {
+      if (api.state !== 'intro' || introAt >= 0) return;
+      introAt = performance.now();
+      if (api.onIntro) api.onIntro();
+    }
+    function introFrame(now) {
+      const I = api.intro;
+      I.t = (now - born) / 1000;
+      prevHat = readHat();           // lo mismo para la cruceta que llegue apretada
+      if (introAt < 0) {
+        I.dur = introDur();
+        if (!introPad && anyEdge < 0) return;
+        // con el volante también se entra, pero el navegador no habilita audio: onGesture se repite en el primer gesto real
+        if (api.onGesture) api.onGesture();
+        startIntro();
+        return;
+      }
+      if (introRun < 0) {
+        const H = introHold();
+        I.dur = introDur();
+        I.hold = H > 0 ? clamp((now - introAt) / 1000 / H, 0, 1) : 1;
+        if (I.hold < 1) return;
+        introRun = now;
+        I.tc = 0;
+        if (api.onIntroStart) api.onIntroStart();
+        return;
+      }
+      I.tc = (now - introRun) / 1000;
+      if (I.tc >= I.dur) enterMenu();
+    }
+    function enterMenu() {
+      setState('menu');
+      overlay.classList.add('ng-intro');
+      showMenu();
+      setTimeout(() => overlay.classList.remove('ng-intro'), 1250);
+    }
+
+    function onPointer(e) {
+      const p = api.pointer;
+      p.x = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
+      p.y = clamp(1 - (e.clientY / innerHeight) * 2, -1, 1);
+      p.inside = true;
+    }
+    window.addEventListener('pointermove', onPointer, { passive: true, capture: true });
+    window.addEventListener('pointerdown', onPointer, { passive: true, capture: true });
+    document.documentElement.addEventListener('pointerleave', () => { api.pointer.inside = false; });
+
     // ---------- primer gesto real (habilita audio) ----------
+    const FIRST = ['keydown', 'pointerdown', 'pointerup'];
     function onFirst(e) {
-      if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey ||
-          e.key === 'Escape' || e.key === 'Shift' || e.key === 'CapsLock')) return;   // para el navegador, estas no cuentan
-      window.removeEventListener('keydown', onFirst, true);
-      window.removeEventListener('pointerdown', onFirst, true);
+      if (e.type === 'keydown') {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        // para el navegador estas no habilitan audio: en la entrada abren igual, y el primer gesto que sí sirva lo destraba
+        if (e.key === 'Escape' || e.key === 'Shift' || e.key === 'CapsLock') { startIntro(); return; }
+      } else if ((e.type === 'pointerup') !== (e.pointerType === 'touch')) return;      // mouse: al apretar; dedo: al soltar
+      FIRST.forEach((t) => window.removeEventListener(t, onFirst, true));
       gestured = true;
       if (ui.snd) ui.snd.classList.add('off');
       if (api.onGesture) api.onGesture();
+      startIntro();
     }
-    window.addEventListener('keydown', onFirst, true);
-    window.addEventListener('pointerdown', onFirst, true);
+    FIRST.forEach((t) => window.addEventListener(t, onFirst, true));
 
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', (e) => held.delete(e.code));
-    window.addEventListener('blur', () => held.clear());
+    window.addEventListener('keyup', (e) => {
+      held.delete(e.code); stale.delete(e.code);
+      if (K_QUICK[e.code] === quickKey) quickKey = -1;
+    });
+    window.addEventListener('blur', () => { held.clear(); stale.clear(); quickKey = -1; });
     window.addEventListener('resize', resized);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && api.state === 'driving') pauseGame();
@@ -1410,11 +1674,10 @@
       scrollSum = 0; scrollT = now;
     }, { passive: false });
 
-    setState('menu');
-    overlay.classList.add('ng-intro');
-    showMenu();
+    checkLists();                    // la entrada ya muestra el auto y el filtro
+    if (new URLSearchParams(location.search).has('nointro')) { api.intro.tc = api.intro.dur; api.intro.hold = 1; enterMenu(); }
+    else setState('intro');
     syncView();
-    setTimeout(() => overlay.classList.remove('ng-intro'), 1250);
     return api;
   };
 })();

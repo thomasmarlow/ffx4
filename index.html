@@ -10,8 +10,8 @@
   #capa { position: fixed; inset: 0; }
   :fullscreen, :fullscreen * { cursor: none; }
   #aviso { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 7px 14px 6px; display: none; gap: 14px;
-           align-items: center; background: rgba(4, 10, 20, .78); border-top: 1px solid #39e6ff; border-bottom: 1px solid #39e6ff;
-           color: #e8f1ee; font: 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .12em; pointer-events: none; opacity: .92; }
+           align-items: center; background: rgba(6, 5, 9, .8); border-top: 1px solid #f2eef7; border-bottom: 1px solid #f2eef7;
+           color: #f2eef7; font: 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .12em; pointer-events: none; opacity: .92; }
   #falla { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px; color: #ffb38a;
            font: 14px/1.4 ui-monospace, Menlo, monospace; background: rgba(10, 4, 2, .85); display: none; white-space: pre-wrap; }
 </style>
@@ -49,6 +49,7 @@
 <script src="render.js"></script>
 <script src="input.js"></script>
 <script src="audio.js"></script>
+<script src="musica.js"></script>
 <script src="ffb.js"></script>
 
 <script type="module">
@@ -84,9 +85,30 @@ const R = NG.createRender({
   THREE, canvas: document.getElementById('lienzo'), track,
   addons: { EffectComposer, RenderPass, UnrealBloomPass, OutputPass, mergeGeometries },
 });
+NG.INTRO_DUR = 8.8;                         // del arranque de la entrada hasta que enciende el menú
 const input = NG.createInput({ overlay: document.getElementById('capa') });
 const audio = NG.createAudio();
+const music = NG.createMusic ? NG.createMusic() : null;
+const mus = { state: 'menu', speed: 0, rpm: 0, rpmMax: NG.CAR.rpmMax, gear: 0 };
 const ffb = NG.createFFB();
+// Un solo dueño del volante: dos pestañas del juego abiertas a la vez (p. ej. una de prueba) se pelean por la fuerza.
+// Solo manda la que tiene el foco; ?noffb la apaga del todo (pruebas automáticas).
+{
+  const mudo = /[?&]noffb\b/.test(location.search) || navigator.webdriver;
+  const s1 = ffb.send && ffb.send.bind(ffb), sN = ffb.sendN && ffb.sendN.bind(ffb);
+  const puede = () => !mudo && document.visibilityState === 'visible' && document.hasFocus();
+  const cero = new Float32Array(4);
+  let vivo = false;
+  if (s1) ffb.send = (f, a, v) => { if (puede()) { vivo = f !== 0; s1(f, a, v); } };
+  if (sN) ffb.sendN = (fs, a, v, dt) => { if (puede()) { vivo = true; sN(fs, a, v, dt); } };
+  ffb.suelta = () => {                       // deja el volante sin fuerza (al salir de carrera/pausa o perder el foco)
+    if (!vivo || mudo) return;
+    vivo = false;
+    if (sN) sN(cero, 0, 0, 0.016); else if (s1) s1(0, 0, 0);
+  };
+  addEventListener('blur', ffb.suelta);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') ffb.suelta(); });
+}
 
 // --- medición (para calibrar después): cuánto se usa y cómo ---
 const sesion = { inicio: 0, manejando: 0, choques: 0, paredes: 0, resets: 0, vmax: 0, dist: 0 };
@@ -112,6 +134,7 @@ let sinRivales = false;   // "Ninguno": pista sola
 const SIN_AUTOS = [];
 function aplicarAjustes() {
   audio.setVolume(input.settings.volume);
+  if (music) music.setVolume(input.settings.music === undefined ? 0.5 : input.settings.music);
   // Tranqui / Normal / Bravo = 0.72 / 0.80 / 0.88: "Normal" equivale al rival medio de la v1 (medido).
   sinRivales = input.settings.density === 0;
   if (traffic.setCount && !sinRivales) traffic.setCount(input.settings.density || 24);
@@ -119,13 +142,21 @@ function aplicarAjustes() {
 }
 aplicarAjustes();
 input.onStart = () => {
-  audio.resume(); audio.setPaused(false); aplicarAjustes();
+  audio.resume(); audio.setPaused(false); aplicarAjustes(); if (music) music.resume();
   ffbRampa = 0;
   if (!arrancado) { arrancado = true; traffic.stats.passed = 0; traffic.stats.passedBy = 0; sesion.inicio = performance.now(); }
 };
-input.onGesture = () => { audio.resume(); audio.setPaused(input.state !== 'driving'); aplicarAjustes(); };   // primer toque de teclado/mouse: habilita el sonido
+input.onGesture = () => { if (music) music.resume(); audio.resume(); audio.setPaused(input.state !== 'driving'); aplicarAjustes(); };   // primer toque de teclado/mouse: habilita el sonido
 input.onPause = () => { audio.setPaused(true); guardarSesion(); };
 input.onChange = aplicarAjustes;
+// gesto en la pantalla de entrada: pantalla completa (solo funciona con tecla o click), un respiro, y recién ahí se abre el sonido
+input.onIntro = () => {
+  if (!document.fullscreenElement && !/[?&]noffb\b/.test(location.search)) {
+    try { const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (e) { /* sin activación */ }
+  }
+};
+input.onIntroStart = () => { if (music && music.intro) music.intro(11); };   // el punto lleno cae a los 3,9–5,5 s, sobre el título quieto
+input.onUi = (k, d) => { if (music && music.ui) music.ui(k, d); };   // sonidos del menú: 'move' | 'change' | 'select' | 'back' | 'open'
 input.onMenu = () => { audio.setPaused(true); guardarSesion(); ponerEnPista(proj.s); };   // "Volver al menú" desde la pausa
 
 const inp = { steer: 0, throttle: 0, brake: 0, shiftUp: false, shiftDown: false, auto: false };
@@ -136,8 +167,13 @@ const display = { gear: 0, kmh: 0, rpm: 0, rpmMax: NG.CAR.rpmMax, passed: 0, pas
 function proximaFrenada() {
   // Próxima frenada según el perfil de la trazada: dónde baja la velocidad, hacia qué lado y a cuánto.
   const nx = display.next, k0 = proj.k, kEnd = Math.min(k0 + 320, track.lastK - 2);
+  nx.dir = 0; nx.grade = 0;
+  if (track.nextZone) {                      // zonas con grado real (secuencia completa, auto real)
+    const z = track.nextZone(proj.s);
+    if (z && z.sApex - proj.s < 320 * track.ds) { nx.dir = z.dir; nx.kmh = z.vApex * 3.6; nx.dist = Math.max(0, z.sApex - proj.s); nx.grade = z.grade; }
+    return;
+  }
   let vmax = track.vlim(k0), j = k0;
-  nx.dir = 0;
   for (; j < kEnd; j++) {
     const v = track.vlim(j);
     if (v > vmax) vmax = v;
@@ -162,10 +198,17 @@ const genPrev = new Float64Array(64).fill(-1);
 const ffTrama = new Float64Array(64), ffCuatro = new Float32Array(4);
 let nFf = 0;
 let golpe = 0, marchaPrev = 0, msgT = 0;
+// Sacudón de choque: cambio de velocidad del auto en este cuadro (ejes del auto) → casco (render) y volante.
+const hit = { x: 0, y: 0, yaw: 0 };
+let kickA = 0, kickS = 0, kickT = 9;
+let pausaAng = null, pausaPrev = 0, pausaVel = 0;
+function anotarGolpe(vx0, vy0, r0) {
+  hit.x += st.vx - vx0; hit.y += st.vy - vy0; hit.yaw += st.r - r0;
+}
 
 function paredes() {
   // Pared a wallDist: rebote con poca restitución y roce; se corrige la posición.
-  const lim = track.wallDist - CAR_HALF;
+  const lim = (track.wallD ? track.wallD(proj.s) : track.wallDist) - CAR_HALF;
   const ad = Math.abs(proj.d);
   if (ad <= lim) return;
   const sg = proj.d > 0 ? 1 : -1;
@@ -184,7 +227,9 @@ function paredes() {
     let jt = -0.35 * Math.abs(jn) * Math.sign(vt);
     if (Math.abs(jt) > Math.abs(vt) * m) jt = -vt * m;
     const punta = (fx * nx + fz * nz) >= 0 ? 1.9 : -1.9;              // toca con la trompa o con la cola
+    const hvx = st.vx, hvy = st.vy, hr = st.r;
     car.applyImpulse(jn * nx + jt * tx, jn * nz + jt * tz, st.x + fx * punta + nx * CAR_HALF, st.z + fz * punta + nz * CAR_HALF);
+    anotarGolpe(hvx, hvy, hr);
     if (vn > 1.5) { golpe = Math.max(golpe, Math.min(1, vn / 14)); sesion.paredes++; }
   }
   track.project(st.x, st.z, proj.k, proj);
@@ -201,7 +246,7 @@ function tick(now) {
   fuente = i.source;
   if (i.camera) camIdx = (camIdx + 1) % CAMS.length;
 
-  golpe = 0;
+  golpe = 0; hit.x = 0; hit.y = 0; hit.yaw = 0;
   if (manejando) {
     if (i.reset) { ponerEnPista(proj.s); sesion.resets++; }
     inp.steer = i.steer; inp.throttle = i.throttle; inp.brake = i.brake;
@@ -211,7 +256,7 @@ function tick(now) {
     nFf = 0;
     const x0 = st.x, z0 = st.z;
     while (acc >= H) {
-      const fuera = Math.abs(proj.d) > track.halfWidth + 0.4;
+      const fuera = Math.abs(proj.d) > (track.halfW ? track.halfW(proj.s) : track.halfWidth) + 0.4;
       surf.mu = fuera ? 0.55 : 1; surf.drag = fuera ? 3 : 0;   // m/s²
       // gravedad siempre hacia la pista: solo cambia la carga normal por curvatura vertical
       const kv = track.kapV ? track.kapV(proj.k) : 0;
@@ -219,6 +264,14 @@ function tick(now) {
       surf.gN = gn < 6 ? 6 : gn > 80 ? 80 : gn;
       surf.s = proj.s; surf.d = proj.d;          // posición en pista: textura del piso (física)
       car.step(H, inp, surf);
+      if (track.sectionSlope) {                  // sección cóncava: la pendiente lateral empuja hacia el eje
+        const pend = track.sectionSlope(proj.s, proj.d);
+        if (pend !== 0) {
+          const a = -surf.gN * pend * H, th = track.th(proj.k);
+          const ax = -Math.sin(th) * a, az = Math.cos(th) * a, c = Math.cos(st.psi), sn = Math.sin(st.psi);
+          st.vx += ax * c + az * sn; st.vy += -ax * sn + az * c;
+        }
+      }
       inp.shiftUp = false; inp.shiftDown = false;
       track.project(st.x, st.z, proj.k, proj);
       paredes();
@@ -238,8 +291,19 @@ function tick(now) {
   if (input.state !== 'paused' && input.state !== 'calibrating') {
     player.s = proj.s; player.d = proj.d; player.k = proj.k; player.v = st.vx;
     player.x = st.x; player.z = st.z; player.psi = st.psi;
+    const hvx = st.vx, hvy = st.vy, hr = st.r;
     if (!sinRivales) traffic.update(dt, player, car); else traffic.lastImpact = 0;
+    if (traffic.lastImpact > 0 && manejando) anotarGolpe(hvx, hvy, hr);
     if (traffic.lastImpact > 0) { golpe = Math.max(golpe, traffic.lastImpact); if (manejando) sesion.choques++; }
+  }
+  // golpe → patada en el volante: empujón hacia donde salió despedido el auto + temblor que se apaga
+  {
+    const mag = Math.hypot(hit.x, hit.y) + Math.abs(hit.yaw) * 2;
+    if (mag > 0.4) {
+      const a = Math.max(-1.6, Math.min(1.6, hit.y / 4 + hit.yaw * 0.7));
+      if (Math.abs(a) > Math.abs(kickA) * Math.exp(-kickT / 0.14) || kickT > 0.3) { kickA = a; kickS = Math.min(1, mag / 9); kickT = 0; }
+    }
+    kickT += dt;
   }
 
   // force feedback real (solo con volante, manejando)
@@ -253,12 +317,28 @@ function tick(now) {
     // cuatro muestras por cuadro, tomadas de los sub-pasos de la física (vibración de motor y pista)
     for (let q = 0; q < 4; q++) {
       const src = nFf > 0 ? ffTrama[Math.min(nFf - 1, Math.floor((q + 1) * nFf / 4) - 1 < 0 ? 0 : Math.floor((q + 1) * nFf / 4) - 1)] : st.ffb;
-      const f = src * g + topeF;
+      const tk = kickT + dt * (q + 1) / 4;
+      const kick = tk < 1 ? kickA * Math.exp(-tk / 0.14) + kickS * 0.7 * Math.exp(-tk / 0.28) * Math.sin(tk * 138) : 0;
+      const f = (src + kick) * g + topeF;
       ffCuatro[q] = f > 1 ? 1 : f < -1 ? -1 : f;
     }
     if (ffb.sendN) ffb.sendN(ffCuatro, i.wheelRad / DEG450, st.speed * 3.6, dt);
     else ffb.send(ffCuatro[3], i.wheelRad / DEG450, st.speed * 3.6);
   }
+
+  // en pausa el volante queda clavado donde estaba: resorte fuerte hacia ese ángulo, con freno
+  if (input.state === 'paused' && fuente === 'wheel') {
+    if (pausaAng === null) { pausaAng = i.wheelRad; pausaPrev = i.wheelRad; pausaVel = 0; }
+    // resorte blando con zona muerta y freno filtrado: uno duro entra en oscilación por el retardo del lazo
+    pausaVel += ((i.wheelRad - pausaPrev) / dt - pausaVel) * 0.2; pausaPrev = i.wheelRad;
+    // sin resorte (con el retardo del lazo, cualquier resorte termina oscilando): solo freno viscoso,
+    // el volante queda donde lo dejás y se resiste a moverse
+    let f = Math.abs(pausaVel) < 0.05 ? 0 : -pausaVel * 0.22;
+    f = (f > 1 ? 1 : f < -1 ? -1 : f) * (input.settings.ffbInvert ? -1 : 1);
+    ffCuatro[0] = ffCuatro[1] = ffCuatro[2] = ffCuatro[3] = f;
+    if (ffb.sendN) ffb.sendN(ffCuatro, i.wheelRad / DEG450, 0, dt); else ffb.send(f, i.wheelRad / DEG450, 0);
+  } else pausaAng = null;
+  if (!manejando && input.state !== 'paused' && ffb.suelta) ffb.suelta();   // menú y entrada: volante libre
 
   // audio
   if (manejando) {
@@ -273,10 +353,10 @@ function tick(now) {
       let slot = -1;
       if (dd < others[0].dist) slot = 0; else if (dd < others[1].dist) slot = 1; else if (dd < others[2].dist) slot = 2;
       if (slot < 0) continue;
-      for (let q = 2; q > slot; q--) { others[q].dist = others[q - 1].dist; others[q].closing = others[q - 1].closing; others[q].rpm = others[q - 1].rpm; others[q].pan = others[q - 1].pan; others[q].dx = others[q - 1].dx; others[q].dz = others[q - 1].dz; }
+      for (let q = 2; q > slot; q--) { others[q].dist = others[q - 1].dist; others[q].closing = others[q - 1].closing; others[q].rpm = others[q - 1].rpm; others[q].pan = others[q - 1].pan; others[q].dx = others[q - 1].dx; others[q].dz = others[q - 1].dz; others[q].body = others[q - 1].body; others[q].throttle = others[q - 1].throttle; }
       const rx = o.x - st.x, rz = o.z - st.z, sp = Math.sin(st.psi), cp = Math.cos(st.psi);
       others[slot].dx = -rx * sp + rz * cp; others[slot].dz = rx * cp + rz * sp;   // en el marco del piloto: derecha / adelante
-      others[slot].dist = dd; others[slot].closing = Math.max(-80, Math.min(80, cl)); others[slot].rpm = o.rpm;
+      others[slot].dist = dd; others[slot].closing = Math.max(-80, Math.min(80, cl)); others[slot].rpm = o.rpm; others[slot].body = o.body; others[slot].throttle = o.throttle;
       others[slot].pan = Math.max(-1, Math.min(1, (-(o.x - st.x) * Math.sin(st.psi) + (o.z - st.z) * Math.cos(st.psi)) / (dd + 6)));
     }
     const sat = Math.max(st.satF, st.satR);
@@ -285,15 +365,21 @@ function tick(now) {
     aud.gear = st.gear; aud.brake = st.brake; aud.ax = st.ax;
     aud.shunt = st.shunt; aud.shuntRpm = st.shuntRpm;   // sacudón de transmisión (física)
     aud.ay = st.ay; aud.lockF = st.lockF; aud.spinR = st.spinR; aud.lockR = st.lockR; aud.bump = st.bump; aud.kerb = st.kerb; aud.kapV = track.kapV(proj.k);
-    aud.wallL = track.wallDist + proj.d; aud.wallR = track.wallDist - proj.d;   // m a cada pared (reflexiones)
+    const wD = track.wallD ? track.wallD(proj.s) : track.wallDist;
+    aud.wallL = wD + proj.d; aud.wallR = wD - proj.d;   // m a cada pared (reflexiones)
     aud.rpm = st.rpm; aud.throttle = st.throttle; aud.speed = st.speed; aud.slip = slip;
-    aud.offTrack = Math.abs(proj.d) > track.halfWidth + 0.4 && st.speed > 3;
-    aud.shift = st.gear !== marchaPrev; aud.impact = golpe;
+    aud.offTrack = Math.abs(proj.d) > (track.halfW ? track.halfW(proj.s) : track.halfWidth) + 0.4 && st.speed > 3;
+    aud.shift = st.gear !== marchaPrev; aud.impact = golpe; aud.body = input.settings.body; aud.cam = CAMS[camIdx];
     audio.frame(dt, aud);
   }
   marchaPrev = st.gear;
 
   // display del volante y cuadro
+  if (music) {
+    mus.state = manejando ? 'driving' : input.state === 'paused' ? 'paused' : 'menu';
+    mus.speed = st.speed; mus.rpm = st.rpm; mus.gear = st.gear;
+    music.frame(dt, mus);
+  }
   display.gear = st.gear; display.kmh = st.speed * 3.6; display.rpm = st.rpm;
   display.passed = traffic.stats.passed; display.passedBy = traffic.stats.passedBy;
   const contramano = manejando && st.vx > 8 && Math.cos(st.psi - track.th(proj.k)) < -0.3;
@@ -305,8 +391,11 @@ function tick(now) {
   frame.menu = input.external ? input.view : null;
   frame.cars = sinRivales ? SIN_AUTOS : traffic.cars;
   frame.body = input.settings.body;
-  frame.filter = input.settings.filter || 'casco'; frame.speedFx = input.settings.speedFx !== false;
-  frame.wheelRad = i.wheelRad; frame.cam = input.state === 'menu' ? 'menu' : CAMS[camIdx]; frame.fov = input.settings.fov || 62;
+  frame.hit = hit;
+  frame.filter = input.settings.filter || 'retro'; frame.speedFx = input.settings.speedFx !== false;
+  frame.quick = input.quick || null;       // selector rápido en carrera (cruceta)
+  frame.intro = input.state === 'intro' ? input.intro || null : null; frame.pointer = input.pointer || null;
+  frame.wheelRad = i.wheelRad; frame.cam = input.state === 'menu' || input.state === 'intro' ? 'menu' : CAMS[camIdx]; frame.fov = input.settings.fov || 62;
   R.frame(dt, frame);
 }
 // La Mac no cuenta el volante como actividad y se duerme en plena carrera: mantener la pantalla despierta.
@@ -335,13 +424,13 @@ if (location.protocol === 'http:') {
       if (!r.ok) return;
       const j = await r.json();
       if (verCargada === null) { verCargada = j.v; return; }
-      if (j.v === verCargada || aviso.dataset.v === String(j.v)) return;
+      if (j.v === verCargada || aviso.dataset.v === String(j.v) || input.state === 'intro') return;
       aviso.dataset.v = String(j.v);
       aviso.textContent = '';
       const P = NG.PIX, lineas = ['UPDATE READY - CMD+R', String(j.t || '').toUpperCase()];
       for (let q = 0; q < lineas.length; q++) {
         if (!lineas[q]) continue;
-        if (P && P.toElement) aviso.appendChild(P.toElement(lineas[q], 2, q ? '#ff8a3c' : '#e8f1ee', { gap: 0.12 }));
+        if (P && P.toElement) aviso.appendChild(P.toElement(lineas[q], 2, q ? '#ff8a3c' : '#f2eef7', { gap: 0.12 }));
         else { const s = document.createElement('span'); s.textContent = lineas[q]; if (q) s.style.color = '#ff8a3c'; aviso.appendChild(s); }
       }
       aviso.style.display = 'flex';
@@ -351,11 +440,28 @@ if (location.protocol === 'http:') {
 }
 // F: pantalla completa de verdad (sin barras de Chrome). Tiene que ser una tecla: el navegador no deja desde el volante.
 addEventListener('keydown', (e) => {
-  if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && input.state !== 'intro') {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   }
 });
+// N: prueba el blip de menú siguiente (queda guardado). Provisorio, hasta elegir uno.
+{
+  const ui = NG.MUSIC_TUNE && NG.MUSIC_TUNE.ui;
+  if (ui && typeof ui === 'object') {
+    const g = parseInt(localStorage.getItem('estela.blip2'), 10);
+    ui.tipo = g >= 0 && g < (ui.tipos || 2) ? g : 4;      // 4 (soplo) es el elegido
+    addEventListener('keydown', (e) => {
+      if ((e.key !== 'n' && e.key !== 'N') || e.metaKey || e.ctrlKey || e.altKey || input.state === 'driving') return;
+      ui.tipo = ((ui.tipo | 0) + 1) % (ui.tipos || 2);
+      localStorage.setItem('estela.blip2', String(ui.tipo));
+      if (music && music.ui) music.ui('move');
+      const aviso = document.getElementById('aviso');
+      aviso.textContent = 'BLIP ' + ui.tipo; aviso.style.display = 'flex'; aviso.dataset.v = '';
+      clearTimeout(aviso._t); aviso._t = setTimeout(() => { aviso.style.display = 'none'; }, 1200);
+    });
+  }
+}
 addEventListener('fullscreenchange', () => R.resize());
 addEventListener('resize', () => R.resize());
 R.resize();
