@@ -471,21 +471,33 @@
     barqueta: { side: 1, wheel: 'drilled' }, guadana: { side: 1, wheel: 'disc' }, verdugo: { side: -1, wheel: 'loops' }, yunque: { side: 1, wheel: 'tee' },
     sable: { side: 1, wheel: 'rotor' }, nacht: { side: -1, wheel: 'mono' }, mistral: { side: 0, wheel: 'rails' }, orca: { side: -1, wheel: 'lazo' },
   };
-  // El puesto de manejo se mide desde los ojos (1,52; 0,865): volante a ~0,58 m y tablero a ~0,75. in/up = cuánto se acerca y sube el tablero
-  // respecto de como está escrito (DASH y buildCabin); hub = centro del volante [u, alto]
-  const REACH = { in: 0.07, up: 0.07, hub: [2.10, 0.640] }, REACHES = { guadana: { up: 0.030 }, cuna: { up: 0.050 }, barqueta: { up: 0.045 }, mistral: { hub: [2.10, 0.605] }, larga: { hub: [2.10, 0.630] } };
-  for (const id in CABIN) Object.assign(CABIN[id], { id }, id === 'formula' ? { in: 0, up: 0, hub: [2.06, 0.665] } : REACH, REACHES[id]);
-  // Burbuja de los cerrados: vidrio, techo y montantes salen de acá, y de acá los lee también el habitáculo. dome(u, a, o): a = 0 a un costado,
+  for (const id in CABIN) CABIN[id].id = id;
+  // Medidas de la carrocería para la que se armó cada habitáculo, cada 0,2 m desde u = 1: C, F, W, B = centro, guardabarros, medio ancho y
+  // burbuja; T = techo sobre el marco; cx = dónde iba la butaca. buildCabin arma con esto y lleva todo junto al lugar nuevo (ver DEFS.seat)
+  const BUTACA = {
+    larga: { cx: -0.1, v0: 0.34, v1: 0.84, C: [0.729, 0.715, 0.698, 0.675, 0.649, 0.623, 0.597, 0.569, 0.542, 0.516], F: [0.773, 0.756, 0.734, 0.71, 0.694, 0.689, 0.686, 0.685, 0.69, 0.717], W: [0.999, 1, 1, 0.997, 0.994, 0.991, 0.99, 0.991, 0.994, 0.997], B: [0.59, 0.596, 0.598, 0.6, 0.599, 0.581, 0.55, 0.499, 0.412, 0.242], T: [1.016, 1.011, 0.94, 0.8, 0.636] },
+    carga: { cx: 0, v0: 0.38, v1: 0.76, C: [0.718, 0.706, 0.694, 0.679, 0.661, 0.644, 0.627, 0.61, 0.587, 0.555], F: [0.785, 0.753, 0.717, 0.69, 0.683, 0.681, 0.68, 0.704, 0.746, 0.781], W: [0.992, 0.987, 0.982, 0.975, 0.968, 0.965, 0.966, 0.968, 0.973, 0.986], B: [0.549, 0.581, 0.59, 0.59, 0.59, 0.586, 0.561, 0.523, 0.45, 0.316], T: [1.046, 1.042, 0.965, 0.811, 0.641] },
+    cuna: { cx: -0.04, v0: 0.42, v1: 0.8, C: [0.745, 0.729, 0.71, 0.68, 0.638, 0.597, 0.566, 0.542, 0.517, 0.489], F: [0.784, 0.763, 0.745, 0.727, 0.707, 0.691, 0.685, 0.686, 0.688, 0.696], W: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], B: [0.564, 0.58, 0.585, 0.584, 0.582, 0.576, 0.551, 0.513, 0.459, 0.377], T: [1.015, 1.013, 0.917, 0.76, 0.608] },
+    barqueta: { cx: 0.02, v0: 0.38, v1: 0.8, C: [0.7, 0.693, 0.682, 0.668, 0.655, 0.643, 0.63, 0.614, 0.593, 0.558], F: [0.761, 0.735, 0.706, 0.68, 0.666, 0.667, 0.674, 0.685, 0.713, 0.755], W: [0.982, 0.975, 0.971, 0.97, 0.97, 0.97, 0.97, 0.971, 0.979, 0.991] },
+    guadana: { cx: 0.06, v0: 0.28, v1: 0.88, C: [0.749, 0.735, 0.717, 0.692, 0.664, 0.637, 0.613, 0.591, 0.57, 0.551], F: [0.787, 0.77, 0.75, 0.727, 0.708, 0.7, 0.703, 0.712, 0.724, 0.752], W: [0.996, 0.994, 0.992, 0.991, 0.99, 0.991, 0.992, 0.994, 0.997, 0.999], B: [0.571, 0.595, 0.601, 0.603, 0.605, 0.604, 0.585, 0.553, 0.498, 0.403], T: [1.042, 1.038, 0.96, 0.817, 0.666] },
+    verdugo: { cx: 0.12, v0: 0.44, v1: 0.66, C: [0.678, 0.665, 0.644, 0.62, 0.589, 0.551, 0.522, 0.498, 0.47, 0.436], F: [0.748, 0.715, 0.68, 0.655, 0.648, 0.646, 0.645, 0.659, 0.687, 0.712], W: [0.983, 0.975, 0.966, 0.957, 0.948, 0.945, 0.947, 0.952, 0.962, 0.986], B: [0.471, 0.522, 0.549, 0.552, 0.554, 0.555, 0.541, 0.504, 0.456, 0.381], T: [1.017, 1.013, 0.935, 0.794, 0.622] },
+    yunque: { cx: -0.1, v0: 0.46, v1: 0.82, C: [0.795, 0.773, 0.748, 0.722, 0.699, 0.679, 0.66, 0.64, 0.619, 0.597], F: [0.83, 0.806, 0.775, 0.749, 0.734, 0.723, 0.716, 0.72, 0.746, 0.77], W: [0.998, 0.993, 0.987, 0.985, 0.985, 0.985, 0.985, 0.985, 0.989, 0.996], B: [0.589, 0.59, 0.59, 0.59, 0.59, 0.581, 0.56, 0.523, 0.461, 0.351], T: [1.065, 1.063, 0.992, 0.83, 0.681] },
+    sable: { cx: 0.04, v0: 0.42, v1: 0.63, C: [0.694, 0.69, 0.68, 0.661, 0.64, 0.62, 0.604, 0.587, 0.558, 0.508], F: [0.735, 0.705, 0.674, 0.653, 0.65, 0.65, 0.65, 0.657, 0.693, 0.725], W: [0.974, 0.968, 0.962, 0.955, 0.948, 0.945, 0.946, 0.948, 0.954, 0.969], B: [0.496, 0.537, 0.551, 0.554, 0.555, 0.55, 0.524, 0.488, 0.432, 0.352], T: [1.011, 1.006, 0.925, 0.782, 0.632] },
+    nacht: { cx: -0.07, v0: 0.26, v1: 0.7, C: [0.73, 0.711, 0.687, 0.652, 0.611, 0.571, 0.541, 0.515, 0.497, 0.483], F: [0.765, 0.745, 0.725, 0.701, 0.68, 0.667, 0.665, 0.665, 0.665, 0.67], W: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], B: [0.592, 0.609, 0.612, 0.614, 0.615, 0.604, 0.574, 0.534, 0.471, 0.374], T: [1.003, 1.001, 0.933, 0.802, 0.644] },
+    mistral: { cx: -0.02, v0: 0.5, v1: 0.72, C: [0.658, 0.643, 0.621, 0.6, 0.578, 0.557, 0.546, 0.54, 0.522, 0.47], F: [0.711, 0.667, 0.625, 0.605, 0.602, 0.601, 0.6, 0.619, 0.658, 0.692], W: [0.956, 0.944, 0.93, 0.916, 0.906, 0.906, 0.911, 0.92, 0.933, 0.961], B: [0.428, 0.472, 0.486, 0.489, 0.49, 0.471, 0.436, 0.385, 0.311, 0.191], T: [0.998, 0.993, 0.906, 0.756, 0.591] },
+    orca: { cx: -0.05, v0: 0.44, v1: 0.7, C: [0.739, 0.728, 0.716, 0.702, 0.684, 0.667, 0.65, 0.633, 0.609, 0.577], F: [0.795, 0.755, 0.738, 0.729, 0.72, 0.711, 0.702, 0.72, 0.746, 0.766], W: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.998], B: [0.576, 0.585, 0.585, 0.585, 0.585, 0.568, 0.533, 0.465, 0.398, 0.33], T: [1.068, 1.064, 0.992, 0.813, 0.647] },
+  };
+  // Burbuja de los cerrados, vista de afuera: vidrio, techo y montantes salen de acá. dome(u, a, o): a = 0 a un costado,
   // pi/2 arriba; RA = canto del techo; roof(a) = borde de adelante del techo, que se atrasa hacia los costados: el parabrisas envuelve y el
   // montante cae al lado del piloto, no adelante; post(k, q) = montante, de la puerta (0) al techo (1)
   const RA = 1.02;
   function bubble(D, cx) {
     const T = curve(D.T, D.lin), B = curve(D.B, D.lin), C = curve(D.C, D.lin), pw = D.pw || [0.82, 0.72];
     const dome = (u, a, o) => { const y0 = Math.min(C(u), T(u)) - 0.03, cs = Math.cos(a), sn = Math.max(Math.sin(a), 0); return [u, y0 + (T(u) + o - y0) * Math.pow(sn, pw[0]), Math.sign(cs) * (B(u) + o) * Math.pow(Math.abs(cs), pw[1])]; };
-    const mid = D.lin ? 1.87 : 1.93, tip = D.lin ? 1.87 : 1.80;      // el facetado lleva el borde recto
-    const roof = (a) => { const s = clamp(Math.abs(a - Math.PI / 2) / (Math.PI / 2 - RA), 0, 1); return cx + mid - (mid - tip) * s * s; };
-    const post = (k, q, o) => { const a = 0.13 + (RA - 0.13) * Math.pow(k, 0.85); return dome(cx + 1.99 - (1.99 - tip) * k, q > 0 ? a : Math.PI - a, o); };
-    return { T, B, dome, roof, post };
+    const mid = D.uk, tip = D.uk - (D.lin ? 0 : 0.11), base = D.uk + 0.80 * (D.us - D.uk);      // el facetado lleva el borde recto. El montante acompaña al vidrio: de perfil es la misma diagonal
+    const roof = (a) => { const s = clamp(Math.abs(a - Math.PI / 2) / (Math.PI / 2 - RA), 0, 1); return mid - (mid - tip) * s * s; };
+    const post = (k, q, o) => { const a = 0.13 + (RA - 0.13) * Math.pow(k, 0.70); return dome(base - (base - tip) * k, q > 0 ? a : Math.PI - a, o); };
+    return { T, B, dome, roof, post, tip, base };
   }
   // Forma de cada tablero: dónde está su cara (u) en ese z e y, y hacia dónde mira (ny y nz; nx es -1). La usan la cabina y los instrumentos.
   // larga: envolvente, nace de las puertas | carga: capilla sola frente al piloto | barqueta: caño de lado a lado | guadana: espina central
@@ -535,14 +547,34 @@
     { id: 'mistral', nombre: 'LV 35', clase: 'lmp', tail: [-0.08, 0.50], tcam: [2.40, 1.22], uF: 3.19, uR: 0.39, zf: 0.810, zr: 0.770, wf: 0.31, wr: 0.37, rf: 0.320, rr: 0.350, rimF: 11, rimR: 11, seat: [0.65, -0.100] },
     { id: 'orca', nombre: 'B6 KURZ', clase: 'lmp', tail: [-0.07, 0.54], tcam: [2.22, 1.27], uF: 3.12, uR: 0.47, zf: 0.785, zr: 0.765, wf: 0.31, wr: 0.38, rf: 0.320, rr: 0.355, rimF: 12, rimR: 12, seat: [0.42, -0.020] },
   ];
+  // Parabrisas: [grados, u del pie, altura del pie, comba]. El pie es el del centro, hundido entre los guardabarros: de perfil no se ve. Medido sobre perfiles reales (la goma da la escala): nace
+  // 0,1-0,4 m detrás del eje delantero, termina 0,6-1,1 m detrás, y va tendido entre 22 y 33 grados (962 y R90 22, 787B 25, 905 28 y redondo,
+  // XJR-9 30, C9 33): sigue la línea de la trompa y el guardabarros
+  const GLASSES = {
+    larga: [24, 3.16, 0.555, 0.004], carga: [27, 3.14, 0.575, 0.010], cuna: [22, 3.26, 0.530, 0.001], guadana: [28, 3.16, 0.570, 0.006],
+    verdugo: [26, 3.22, 0.510, 0.007], yunque: [25, 3.12, 0.625, 0.001], sable: [23, 3.21, 0.530, 0.003], nacht: [24, 3.24, 0.520, 0.004],
+    mistral: [30, 3.14, 0.500, 0.014], orca: [23, 3.17, 0.600, 0],
+  };
   // a qué distancia del centro van las luces de atrás: el resplandor de los rivales son dos manchas, una por lado
   const SPREAD = { formula: 0.001, larga: 0.64, carga: 0.74, cuna: 0.70, barqueta: 0.73, guadana: 0.755, verdugo: 0.36, yunque: 0.73, sable: 0.30, nacht: 0.70, mistral: 0.695, orca: 0.70 };
   for (const d of DEFS) {
     d.cabin = CABIN[d.id]; d.tail[2] = SPREAD[d.id];
-    if (d.seat) for (const k of ['T', 'B']) if (GC[d.id][k]) GC[d.id][k] = GC[d.id][k].map(([u, v]) => {
-      // la burbuja va con el asiento. Parabrisas corto y parado: termina en 2,36 (la tabla llega a 2,44), y su base es ancha y envolvente
-      const w = u > 1.7 ? 1.7 + (u - 1.7) * 0.892 : u; return [w + d.seat[0], k === 'B' ? v + 0.075 * sstep(1.9, 2.36, w) : v];
-    });
+    const D = GC[d.id], G = GLASSES[d.id];
+    if (!G) continue;
+    // la burbuja va con el asiento, y adelante la termina el parabrisas: una sola diagonal desde el capó hasta el borde del techo
+    const [deg, u1, y1, bow] = G, sh = (p) => p.map(([u, v]) => [u + d.seat[0], v]), T = sh(D.T), top = Math.max(...T.map((p) => p[1])), B = sh(D.B), w = Math.max(...B.map((p) => p[1])), c = curve(D.C, D.lin);
+    // el lomo del guardabarros sube parejo hasta detrás del eje, y ahí despega el vidrio (us, ys), a su misma altura
+    // el guardabarros va bajo, apenas sobre la goma (en los reales, 0,67-0,74 m): cuanto más bajo, más largo se ve el vidrio
+    const us = d.uF - 0.20, f = curve(D.F, D.lin), yf = Math.max(...D.F.filter((p) => p[0] > 2.6).map((p) => p[1])), ys = Math.max(yf - 0.035 - 0.4 * Math.max(0, yf - 0.745), 2 * d.rf + 0.064), low = yf - ys;
+    D.F = D.F.filter((p) => p[0] < 2.55).map(([u, v]) => [u, v - low * sstep(1.3, 2.6, u)]).concat([[us, ys], [d.uF + 0.06, ys - 0.006], [d.uF + 0.30, f(d.uF + 0.30) - low * 0.8]], D.F.filter((p) => p[0] > d.uF + 0.45));
+    D.dropF = Math.max(0.018, Math.min(D.drop, ys - 0.006 - 2 * d.rf - 0.034));     // y el hombro no pisa el arco de la rueda
+    const yk = top - (D.lin ? 0.015 : 0.035), uk = us - (yk - ys) / Math.tan(deg * Math.PI / 180), L = (k) => ys + (yk - ys) * k + bow * 4 * k * (1 - k), dx = u1 - uk;
+    D.T = T.filter((p) => p[0] < uk - 0.42).concat(D.lin ? [[uk - 0.36, top], [uk, yk], [us, ys], [u1, y1]] : [[uk - 0.30, top], [uk - 0.13, top - 0.010], [uk, yk], [uk + (us - uk) * 0.33, L(0.67)], [uk + (us - uk) * 0.67, L(0.33)], [us, ys], [us + (u1 - us) * 0.55, y1 + (ys - y1) * 0.56], [u1, y1]]);
+    // vista de arriba: ojiva, ancha en los parantes y cerrada en el pie
+    D.B = B.filter((p) => p[0] < uk - 0.30).concat([[uk - 0.16, w], [uk + dx * 0.20, w * 0.965], [uk + dx * 0.45, w * 0.86], [uk + dx * 0.70, w * 0.68], [uk + dx * 0.90, w * 0.46], [u1, w * 0.30]]);
+    // el capó sube a buscar el pie del vidrio
+    D.C = D.C.filter((p) => p[0] < uk).concat([[uk, c(uk)], [(uk + u1) / 2, Math.max(c((uk + u1) / 2), (c(uk) + y1) / 2 + 0.005)], [u1, y1 + 0.012], [u1 + 0.26, c(u1 + 0.26) + 0.42 * Math.max(0, y1 + 0.012 - c(u1))], [u1 + 0.56, c(u1 + 0.56)]], D.C.filter((p) => p[0] > u1 + 0.68));
+    D.uk = uk; D.us = us;
   }
   // Los id no se tocan: están guardados en los ajustes
   NG.BODIES = DEFS.map((d) => ({ id: d.id, nombre: d.nombre, name: d.nombre, clase: d.clase }));
@@ -554,7 +586,7 @@
     const W = curve(D.W, D.lin), F = curve(D.F, D.lin), C = curve(D.C, D.lin), T = D.open ? null : curve(D.T, D.lin), Bw = D.open ? () => 0.53 : curve(D.B, D.lin);
     const H = (u, q) => {
       const a = Math.abs(q), y = C(u) + (F(u) - C(u)) * sstep(D.v0, D.v1, a), k = clamp((a - D.sh) / (1 - D.sh), 0, 1);
-      return y - Math.min(D.drop, (y - SILL) * 0.45) * (1 - Math.sqrt(1 - k * k));
+      return y - Math.min(D.dropF ? D.drop + (D.dropF - D.drop) * sstep(1.9, P.uF - 0.35, u) : D.drop, (y - SILL) * 0.45) * (1 - Math.sqrt(1 - k * k));
     };
     // el redondeo en planta empieza pasado el pasarruedas, y nunca tanto como para plegar la chapa
     const uA = P.uF + P.rf + 0.045, uE = P.uR - P.rr - (D.skirt ? 0.06 : 0.021);      // dónde termina cada pasarruedas, hacia afuera
@@ -573,7 +605,8 @@
     for (const [ua, ra] of arcs) if (ra) { for (let i = 0; i <= 16; i++) us.push(ua + ra * Math.cos(Math.PI * i / 16) * (i % 16 ? 1 : 0.9995)); us.push(ua - ra - 0.001, ua + ra + 0.001); }
     // la cabina acompaña al asiento: el hueco va de cx + 1,0 hasta la base del parabrisas; lo de adelante es capó
     const cx = P.seat[0], uC = 2.31 + cx, uK = 1.0 + cx, uPd = Math.min(2.70, P.uF - 0.44), uPt = Math.min(1.12 + cx, 1.62);      // uPd, uPt = juntas de la puerta
-    us.push(uK, uC, uK + 0.3, uC - 0.2);
+    const uH = (D.open ? 2.42 : 2.6) + cx - BUTACA[def.id].cx;      // hasta dónde llega el habitáculo
+    us.push(uK, uC, uH, uK + 0.3, uC - 0.2);
     const U = us.map((u) => clamp(u, D.uT, D.uN)).sort((p, q) => p - q).filter((u, i, a) => i === 0 || u - a[i - 1] > 2e-4);
     const r1 = 1 - D.sh, qs = [0, 0.12, 0.24, 0.36, 0.42, 0.48, 0.53, 0.56, 0.59, 0.63, 0.67, D.sh, D.sh + r1 * 0.22, D.sh + r1 * 0.44, D.sh + r1 * 0.64, D.sh + r1 * 0.80, D.sh + r1 * 0.91, D.sh + r1 * 0.975, 1]
       .sort((p, q) => p - q).filter((q, i, a) => i === 0 || q - a[i - 1] > 1e-3), Q = qs.slice(1).reverse().map((q) => -q).concat(qs);
@@ -582,11 +615,11 @@
     const warp = (u, q) => { const a = Math.abs(q), e = 0.545 / W(u); return Math.sign(q) * (a <= 0.53 ? a / 0.53 * e : a >= D.sh ? a : e + (a - 0.53) / (D.sh - 0.53) * (D.sh - e)); };
     const atw = (u, q) => at(u, warp(u, q));
     const cut = (j, i) => { const u = (U[j] + U[j + 1]) / 2; return u > uK && u < uC && Math.max(Math.abs(Q[i]), Math.abs(Q[i + 1])) < 0.531; };
-    // delante del parabrisas la chapa va dos veces: brillante en t (de afuera) y mate con la cabina (desde la butaca), para que el capó no devuelva
-    // destellos quebrados justo arriba del tablero
-    const mate = (j, i) => { const u = (U[j] + U[j + 1]) / 2; return u > uC && u < P.uF + 0.30 && Math.max(Math.abs(Q[i]), Math.abs(Q[i + 1])) < 0.531; }, sk0 = U.map((u) => Q.map((q) => atw(u, q))), skN = surfN(atw, U, Q);
+    // el habitáculo es más largo que el hueco: delante del parabrisas, hasta uH, la chapa va en t. Desde la butaca no se dibuja y no muerde el tablero
+    const mate = (j, i) => { const u = (U[j] + U[j + 1]) / 2; return u > uC && u < uH && Math.max(Math.abs(Q[i]), Math.abs(Q[i + 1])) < 0.531; }, sk0 = U.map((u) => Q.map((q) => atw(u, q))), skN = surfN(atw, U, Q);
     b.grid(sk0, LAC, (j, i) => cut(j, i) || mate(j, i), skN); t.grid(sk0, LAC, (j, i) => !mate(j, i), skN);
-    const hood = Builder(THREE, merge); hood.grid(sk0, [0.010, 0, -1, 0.20], (j, i) => !mate(j, i), skN);
+    // canto del hueco: una cortina negra tapa lo que queda entre la chapa y el habitáculo
+    for (const q of [-1, 1]) b.grid(U.filter((u) => u > uK - 1e-6 && u < uH + 1e-6).map((u) => { const p = at(u, q * 0.5455 / W(u), -0.001); return [p, [p[0], 0.28, p[2]]]; }), HOLE);
     if (!D.open) {
       const UH = U.filter((u) => u > uK - 1e-6 && u < uC + 1e-6), KH = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1];
       for (const q of [-1, 1]) { const f = (u, k) => { const e = Math.min(0.54, Bw(u) + 0.008); return at(u, q * (e + (0.545 - e) * k) / W(u)); }; t.grid(UH.map((u) => KH.map((k) => f(u, k))), LAC, null, surfN(f, UH, KH)); }
@@ -635,7 +668,10 @@
       b.grid(run(P.uR + 0.44, P.uF - 0.40, 8, (u) => [wall(u, 0.115, q, 0.003), wall(u, 0.050, q, 0.022), [X(u), 0.046, q * 0.80]]), SAT);
       gap(run(0, 1, 8, (k) => side(uPd, k, q, 0.001))); gap(run(0, 1, 8, (k) => side(uPt, k, q, 0.001)));
       if (!D.open) gap(run(uPt, uPd, 8, (u) => wall(u, 0.20, q, 0.001)));
-      for (const u of [uPd, uK]) gap(run(Math.min(0.97, Bw(u) / W(u) + 0.02), 1, 12, (v) => at(u, q * v, 0.001)));
+      for (const u of [uPd, uK]) {      // la parte que cae sobre el habitáculo es de `t`: desde adentro sería una varilla suelta
+        const v0 = Math.min(0.97, Bw(u) / W(u) + 0.02), v1 = Math.min(0.98, 0.575 / W(u));
+        gap(run(Math.max(v0, v1), 1, 12, (v) => at(u, q * v, 0.001))); if (v1 > v0) t.line(run(v0, v1, 5, (v) => at(u, q * v, 0.001)), 0.0036, HOLE);
+      }
       b.box(X(uPt + 0.20), 0.56, wall(uPt + 0.20, 0.56, q, 0.004)[2], 0.12, 0.024, 0.010, HOLE);        // manija
     }
     // trompa: roma y redondeada hacia abajo; culata abierta; piso
@@ -741,10 +777,7 @@
     // --- bañera ---
     const uP = P.uF + 0.16, ub = (uK + uP) / 2;      // uP = pedales: entre las ruedas de adelante
     b.box(X(ub), 0.12, 0, uP - uK, 0.02, 1.04, M.matte); b.box(X(uP), 0.24, 0, 0.012, 0.26, 1.10, HOLE);
-    // las paredes no asoman por arriba de la chapa
-    for (const q of [-1, 1]) { b.grid(run(uK - 0.02, uC, 12, (u) => u).concat(run(uC + 0.002, uP, 4, (u) => u)).map((u) => [0.05, H(u, 0.52 / W(u)) - (u <= uC ? 0.16 : 0.02)].map((y) => [X(u), y, q * 0.520])), M.matte); b.grid([0.515, 0.64].map((z) => [0.07, H(uC + 0.03, z / W(uC)) - 0.02].map((y) => [X(uC + 0.03), y, q * z])), HOLE); }
-    b.box(X(uK), 0.40, 0, 0.012, 0.52, 1.03, M.matte);
-    b.loft([[2.70, 0.52, 0.30, -0.012, 0.98, 0.10], [2.52, 0.525, 0.33, -0.010, 0.97, 0.12], [2.33, 0.525, 0.36, -0.006, 0.96, 0.14]].map(([u, w, y, l, k, ch]) => sec(X(u + cx), w, y, C(u + cx) + l, k, ch)), HOLE);      // torpedo: por debajo de la chapa, solo se ve su cara de adentro
+    b.box(X(uK), 0.40, 0, 0.012, 0.52, 1.03, M.matte);      // las paredes y el torpedo son del habitáculo: ver buildCabin
 
     const mirror = (u, y, z, foot) => { for (const q of [-1, 1]) {
       t.ball(X(u), y, q * z, 0.055, 0.045, 0.085, LAC, 12, 8); t.box(X(u - 0.052), y, q * z, 0.006, 0.066, 0.13, GLASS); t.rod([X(u), y - 0.02, q * (z - 0.03)], [X(foot[0]), foot[1], q * foot[2]], 0.010, SAT, 6);
@@ -761,14 +794,17 @@
         const e = (a) => (q > 0 ? a : Math.PI - a);
         // contorno de la burbuja: apoyo en la carrocería, canto del techo y parante
         const foot = (u) => {
-          const y0 = Math.min(C(u), T(u)) - 0.03, h = T(u) - y0; let a = 0.2;
-          for (let i = 0; i < 8; i++) { const z = Bw(u) * Math.pow(Math.cos(a), pw[1]), y = H(u, z / W(u)) + 0.004; a = Math.asin(Math.pow(clamp((y - y0) / h, 0.001, 1), 1 / pw[0])) * 0.6 + a * 0.4; }
-          return dome(u, e(Math.min(a, Math.PI / 2 - 0.001)), 0.006);
+          let lo = 0.01, hi = Math.PI / 2 - 0.001;                 // donde el vidrio sale de la chapa
+          for (let i = 0; i < 18; i++) { const a = (lo + hi) / 2, p = dome(u, a, 0); if (p[1] > H(u, p[2] / W(u)) + 0.001) hi = a; else lo = a; }
+          const p = dome(u, e(hi), 0.006); aF = hi; return [p[0], p[1] + 0.003, p[2]];
         };
-        t.line(run(u0 + 0.12, u1 - 0.02, 30, foot), 0.0065, NEON);
-        t.line(run(Math.max(u0 + 0.40, 0.45 + cx), 1.80 + cx, 12, (u) => dome(u, e(RA), 0.009)), 0.0065, NEON);
+        let aF = 0;
+        let uz = u1; for (let i = 0; i < 80 && T(uz) < H(uz, 0) + 0.004; i++) uz -= 0.003;      // el pie, en el centro: ahí se cierra el contorno
+        t.line(run(0, 1, 44, (k) => foot(u0 + 0.12 + (uz - u0 - 0.12) * (1 - (1 - k) * (1 - k)))), 0.0065, NEON);
+        if (q > 0) { foot(uz); t.line(run(aF, Math.PI - aF, 10, (a) => { const p = dome(uz, a, 0.006); return [p[0], p[1] + 0.003, p[2]]; }), 0.0065, NEON); }
+        t.line(run(Math.max(u0 + 0.40, 0.45 + cx), K.tip, 12, (u) => dome(u, e(RA), 0.009)), 0.0065, NEON);
         for (const [o, r0, m] of [[0.002, 0.013, LAC], [0.012, 0.0055, NEON]]) t.line(run(0, 1, 9, (k) => { const p = K.post(k, q, o); return [X(p[0]), p[1], p[2]]; }), r0, m);      // montante
-        t.line(run(0.06, RA, 7, (a) => dome(1.42 + cx, e(a), 0.002)), 0.006, HOLE); t.line(run(uB, 1.95 + cx, 8, (u) => dome(u, e(0.30), 0.002)), 0.0045, HOLE);
+        t.line(run(0.06, RA, 7, (a) => dome(1.42 + cx, e(a), 0.002)), 0.006, HOLE); t.line(run(uB, K.base - 0.03, 8, (u) => dome(u, e(0.30), 0.002)), 0.0045, HOLE);
       }
       t.line(TA.map((a) => dome(K.roof(a), a, 0.009)), 0.0065, NEON);        // borde de adelante del techo
       t.line(run(0, 1, 9, (k) => dome(u1 - 0.06 - 0.42 * k, Math.PI / 2 - 0.10 - side0 * 0.25 * k, 0.012)), 0.0055, SAT);      // limpiaparabrisas
@@ -776,15 +812,15 @@
       mirror(2.22 + cx, H(2.24 + cx, 0.70) + 0.10, 0.72, [2.28 + cx, H(2.28 + cx, 0.64), 0.63]);      // sobre el arranque del guardabarros, a la altura del parabrisas
     } else {
       // abierto: parabrisas bajo envolvente, arco y carenado detrás del piloto
-      const zs = side0 * SEAT, A = (u) => X(u + cx), scr = run(-0.56, 0.56, 18, (z) => [A(2.46 - 1.35 * z * z), 0.765 - 0.10 * z * z, z]);
-      t.grid([scr, scr.map((p) => [p[0] + 0.11, 0.62, p[2] * 1.03])], GLASS); t.line(scr, 0.0065, NEON);      // desde adentro no se dibuja: taparía la pista
+      const zs = side0 * SEAT, A = (u) => X(u + cx), scr = run(-0.56, 0.56, 18, (z) => [A(2.36 - 1.35 * z * z), 0.765 - 0.10 * z * z, z]);
+      t.grid([scr, run(-0.56, 0.56, 18, (z) => { const u = 2.74 + cx - 1.35 * z * z; return [X(u), H(u, Math.abs(z) / W(u)) - 0.004, z]; })], GLASS); t.line(scr, 0.0065, NEON);      // desde adentro no se dibuja: taparía la pista
       t.line(run(0, Math.PI, 14, (a) => [A(1.03), 0.60 + 0.46 * Math.pow(Math.sin(a), 0.6), zs + 0.235 * Math.cos(a)]), 0.022, SAT); t.rod([A(1.03), 1.03, zs], [A(0.50), 0.70, zs], 0.016, SAT, 8);
       const fair = [sec(A(1.12), 0.190, 0.60, 0.900, 0.70, 0.40, zs), sec(A(0.75), 0.185, 0.60, 0.905, 0.62, 0.45, zs), sec(A(0.20), 0.130, 0.60, 0.830, 0.55, 0.5, zs), sec(X(0.02), 0.050, 0.60, 0.712, 0.5, 0.5, zs)];
       t.loft(fair, LAC); t.edge(fair, 3, 0.0065, NEON); t.edge(fair, 4, 0.0065, NEON);
       const hx = X(1.45 + P.seat[0]), hy = 0.80 + P.seat[1];
       t.ball(hx, hy, zs, 0.150, 0.138, 0.128, LAC, 18, 14); t.line(run(-1.25, 1.25, 12, (a) => [hx + 0.152 * Math.cos(a), hy + 0.058, zs + 0.122 * Math.sin(a)]), 0.006, NEON); t.grid(run(-0.30, 0.42, 4, (h) => run(-1.15, 1.15, 12, (a) => [hx + 0.154 * Math.cos(a) * Math.cos(h * 0.9), hy + 0.142 * Math.sin(h * 0.9), zs + 0.132 * Math.sin(a) * Math.cos(h * 0.9)])), M.smoke);
       t.box(A(1.30), 0.60, zs, 0.34, 0.26, 0.42, M.matte);
-      b.grid(run(1.0, 2.26, 6, (u) => [0.015, 0.27, 0.53].map((z) => [A(u), H(u + cx, 0.5) + 0.004, -side0 * z])), SAT);        // tapa de la plaza vacía
+      t.grid(run(1.0, 2.26, 6, (u) => [0.015, 0.27, 0.53].map((z) => [A(u), H(u + cx, 0.5) + 0.004, -side0 * z])), SAT);        // tapa de la plaza vacía
       mirror(2.30 + cx, 0.82, 0.68, [2.34 + cx, H(2.34 + cx, 0.64), 0.63]);
     }
 
@@ -793,7 +829,7 @@
       plan(lipO, 0.064, 0.014, SAT); mouth(0.46, 0.30, 0.78);
       for (const q of [-1, 1]) {
         optic(fr(3.74), fr(4.08), 0.58, 0.87, q, [[fr(3.92), 0.655, 0.066], [fr(3.88), 0.785, 0.066]], 1);
-        inlet(1.04, 1.72, [0.36, 0.44], [0.58, 0.53], q); naca(fr(3.18), fr(3.50), 0.34, 0.085, q); louvre(fr(3.06), fr(3.42), 0.66, 0.84, 6, q);
+        inlet(1.04, 1.72, [0.36, 0.44], [0.58, 0.53], q); naca(fr(3.38), fr(3.68), 0.34, 0.085, q); louvre(fr(3.06), fr(3.42), 0.66, 0.84, 6, q);
         // pollera: tapa la rueda de atrás; dos tomas NACA y los tornillos
         gap(run(0.04, Math.PI - 0.04, 20, (a) => wall(P.uR + 0.41 * Math.cos(a), 0.17 + 0.45 * Math.sin(a), q, 0.001))); gap(run(-1, 1, 8, (k) => wall(P.uR + 0.41 * k, 0.17, q, 0.001)));
         for (const [u, y] of [[-0.33, 0.27], [0.33, 0.27], [0, 0.56]]) b.rod(wall(P.uR + u, y, q, 0), wall(P.uR + u, y, q, 0.006), 0.016, SAT, 10);
@@ -818,7 +854,7 @@
       plan(lipO, 0.060, 0.014, SAT); mouth(0.60, 0.34, 0.80);
       for (const q of [-1, 1]) {
         optic(fr(3.96), fr(4.18), 0.56, 0.92, q, [[fr(4.08), 0.645, 0.050], [fr(4.08), 0.740, 0.050], [fr(4.08), 0.835, 0.050]], 0.25);      // tres en línea, en una caja recta
-        naca(fr(3.02), fr(3.46), 0.26, 0.10, q); inlet(0.90, 1.66, [0.28, 0.46], [0.62, 0.56], q); naca(ra(0.05), ra(0.46), 0.72, 0.075, q);
+        naca(fr(3.44), fr(3.82), 0.26, 0.10, q); inlet(0.90, 1.66, [0.28, 0.46], [0.62, 0.56], q); naca(ra(0.05), ra(0.46), 0.72, 0.075, q);
         louvre(fr(3.00), fr(3.44), 0.62, 0.86, 7, q); louvre(-0.46, -0.02, 0.14, 0.44, 5, q);
         deriva([[0.06, 0.79], [-0.30, 0.895], [-0.70, 0.905], [-0.70, 0.60], [-0.52, 0.52]], q * 0.955, 0.035);
       }
@@ -829,7 +865,7 @@
       plan(lipO, 0.060, 0.014, SAT); mouth(0.38, 0.26, 0.76);
       for (const q of [-1, 1]) {
         optic(fr(3.72), fr(4.03), 0.60, 0.87, q, [[fr(3.87), 0.735, 0.088]]);
-        inlet(0.98, 1.56, [0.30, 0.36], [0.60, 0.54], q); naca(fr(3.14), fr(3.44), 0.32, 0.08, q); louvre(ra(0.05), ra(0.58), 0.62, 0.84, 6, q); louvre(fr(3.02), fr(3.36), 0.64, 0.84, 5, q);
+        inlet(0.98, 1.56, [0.30, 0.36], [0.60, 0.54], q); naca(fr(3.40), fr(3.68), 0.32, 0.08, q); louvre(ra(0.05), ra(0.58), 0.62, 0.84, 6, q); louvre(fr(3.02), fr(3.36), 0.64, 0.84, 5, q);
         deriva([[-0.30, 0.89], [-0.30, 1.075], [-0.70, 1.075], [-0.70, 0.89]], q * 0.810, 0.03);
         // soporte central reticulado: dos cerchas que salen de la caja
         const z = q * 0.10, A = [0.16, 0.70], B2 = [-0.02, 0.60], E2 = [-0.40, 0.985], G = [-0.58, 0.985], m1 = [(A[0] + E2[0]) / 2, (A[1] + E2[1]) / 2], m2 = [(B2[0] + G[0]) / 2, (B2[1] + G[1]) / 2];
@@ -891,8 +927,9 @@
     } else if (id === 'mistral') {
       plan(lipO.map((p) => [Math.min(p[0], P.uF + 0.66), p[1]]), 0.050, 0.014, SAT); mouth(0.60, 0.02, 0.92);
       // trompa de monocasco: un cono fino que sale de la burbuja; a los lados el canal queda abierto, con un ala tendida
-      const cone = [sec(X(uC + 0.02), 0.245, 0.27, 0.508, 0.67, 0.36), sec(X(3.20), 0.220, 0.245, 0.478, 0.65, 0.36), sec(X(3.60), 0.160, 0.19, 0.385, 0.62, 0.38), sec(X(4.02), 0.100, 0.15, 0.275, 0.60, 0.40), sec(X(4.13), 0.055, 0.17, 0.235, 0.60, 0.40)];
-      b.loft(cone, LAC); b.edge(cone, 3, 0.0055, NEON); b.edge(cone, 4, 0.0055, NEON);
+      // el tramo que cae sobre el habitáculo (hasta uH) va en t
+      const kc = (uH - 3.20) / 0.40, mx = (a, b) => a + (b - a) * kc, corte = sec(X(uH), mx(0.220, 0.160), mx(0.245, 0.19), mx(0.478, 0.385), mx(0.65, 0.62), mx(0.36, 0.38));
+      for (const [B2, cone] of [[t, [sec(X(uC + 0.02), 0.245, 0.27, 0.508, 0.67, 0.36), sec(X(3.20), 0.220, 0.245, 0.478, 0.65, 0.36), corte]], [b, [corte, sec(X(3.60), 0.160, 0.19, 0.385, 0.62, 0.38), sec(X(4.02), 0.100, 0.15, 0.275, 0.60, 0.40), sec(X(4.13), 0.055, 0.17, 0.235, 0.60, 0.40)]]]) { B2.loft(cone, LAC); B2.edge(cone, 3, 0.0055, NEON); B2.edge(cone, 4, 0.0055, NEON); }
       foil(3.98, 0.185, 0.770, 0.30, 0.10, 0.026); b.line([[X(4.128), 0.170, -0.77], [X(4.128), 0.170, 0.77]], 0.006, NEON);
       for (const q of [-1, 1]) {
         patch(3.30, 3.96, 0.10, 0.56, 0.004, HOLE, q, 10, 6);
@@ -911,7 +948,7 @@
       for (const q of [-1, 1]) {
         b.grid(run(0.24, 0.70, 3, (k) => run(0.42, 0.64, 4, (z) => face(q * z / W(D.uN), k, 0.006))), HOLE);      // tomas de freno, cuadradas
         optic(3.46, 3.82, 0.575, 0.865, q, [[3.68, 0.645, 0.070], [3.68, 0.790, 0.070]], 0.16);
-        naca(2.86, 3.22, 0.22, 0.10, q); inlet(0.98, 1.46, [0.50, 0.50], [0.70, 0.665], q, 0.012); naca(1.56, 2.10, 0.86, 0.045, q); louvre(fr(3.02), fr(3.36), 0.70, 0.84, 5, q);
+        naca(3.26, 3.58, 0.22, 0.10, q); inlet(0.98, 1.46, [0.50, 0.50], [0.70, 0.665], q, 0.012); naca(1.56, 2.10, 0.86, 0.045, q); louvre(fr(3.02), fr(3.36), 0.70, 0.84, 5, q);
         deriva([[0.40, 0.80], [-0.06, 1.075], [-0.64, 1.075], [-0.64, 0.66], [-0.36, 0.50], [-0.06, 0.60]], q * 0.940, 0.015);      // el guardabarros se prolonga en una deriva alta
         t.loft([sec(X(0.72), 0.110, 0.70, 0.905, 0.90, 0.12, q * 0.34), sec(X(0.44), 0.110, 0.70, 0.885, 0.90, 0.12, q * 0.34), sec(X(0.06), 0.090, 0.70, 0.755, 0.90, 0.12, q * 0.34)], M.carbon); t.box(X(0.724), 0.835, q * 0.34, 0.008, 0.105, 0.170, HOLE);      // cajas de aire de los turbos
       }
@@ -934,7 +971,7 @@
     }
 
     const body = b.build(), top = t.build();
-    return { body, top, inner: merge([buildCabin(THREE, merge, xr, def), hood.build()], false), full: merge([body.clone(), top.clone()], false) };
+    return { body, top, ...buildCabin(THREE, merge, xr, def), full: merge([body.clone(), top.clone()], false) };
   }
 
   // Habitáculo visto desde la butaca (solo en cockpit). La pantallita, el volante y el cuentavueltas de aguja van aparte (setCabin).
@@ -945,48 +982,46 @@
     const edge = (pts, m) => c.line(pts, 0.0013, m || EDGE), across = (u, y, a, z, f) => edge(run(a, z, 10, (q) => [X(u - (f || 0) * q * q), y, q]));      // filos de luz
     const toggles = (n, u, y, z0, dz) => { for (let i = 0; i < n; i++) { c.box(X(u) - 0.023, y + (i % 3 ? 0.010 : -0.010), z0 + i * dz, 0.002, 0.0030, 0.0030, DOT); c.rod([X(u), y, z0 + i * dz], [X(u) - 0.022, y + (i % 3 ? 0.010 : -0.010), z0 + i * dz], 0.0038, ALU, 6); c.rod([X(u) + 0.002, y, z0 + i * dz], [X(u) - 0.004, y, z0 + i * dz], 0.0085, DRK, 8); } };
     const lever = (u, z, h, m) => { c.rod([X(u), 0.34, z], [X(u - 0.03), h, z - sd * 0.015], 0.0085, ALU, 8); c.ball(X(u - 0.03), h + 0.012, z - sd * 0.015, 0.024, 0.026, 0.024, P1, 16, 12); edge(run(0, TAU, 16, (a) => [X(u - 0.03) + 0.0245 * Math.cos(a), h + 0.008, z - sd * 0.015 + 0.0245 * Math.sin(a)])); };
-    // sh = lo que es carrocería (techo, parantes, puertas): queda donde está. c = lo que va con el piloto: se corre con def.seat
-    const sh = Builder(THREE, merge);
-    const cw = curve(D.W, D.lin), cf = curve(D.F, D.lin), cc = curve(D.C, D.lin), sk = (u) => cc(u) + (cf(u) - cc(u)) * sstep(D.v0, D.v1, 0.56 / cw(u));      // alto de la chapa donde apoya la puerta
+    // El habitáculo es un bloque rígido: se armó para la primera carrocería (BUTACA, con la butaca en R.cx) y se lleva entero al lugar de hoy.
+    // sh = marco, puertas y paredes, en coordenadas de aquella; c = lo que va con el piloto, desde la butaca.
+    const sh = Builder(THREE, merge), R = BUTACA[id], uC = D.open ? 2.42 : 2.6;
+    const cv = (k) => curve(R[k].map((v, i) => [1 + 0.2 * i, v]), D.lin), cw = cv('W'), cf = cv('F'), cc = cv('C'), skin = (u, z) => cc(u) + (cf(u) - cc(u)) * sstep(R.v0, R.v1, z / cw(u)), sk = (u) => skin(u, 0.56);
     if (!D.open) {
-      // marco del parabrisas: una sola pieza que nace en una puerta, sube, cruza por arriba y baja en la otra. Es la misma burbuja de afuera, un
-      // poco más adentro: canto (lo que se ve de frente), hoja hacia atrás y el filo de luz que la dibuja. Después, el forro del techo
-      const cx = def.seat[0], K = bubble(D, cx), at = (p) => [X(p[0]), p[1], p[2]], o = -0.012;
-      const low = (q, o2) => { const p = K.post(0, q, o2); return [X(p[0] + 0.012), Math.min(p[1] - 0.004, sk(p[0]) - 0.004), q * Math.max(Math.abs(p[2]), 0.548 + o2 * 0.3)]; }, FR = [0.012, 0, -1, 0.14];      // el pie muere en el borde de la puerta
-      const rim = (o2) => [low(-1, o2)].concat(run(0, 1, 16, (k) => at(K.post(k, -1, o2))), run(Math.PI - RA, RA, 24, (a) => at(K.dome(K.roof(a), a, o2))).slice(1), run(1, 0, 16, (k) => at(K.post(k, 1, o2))).slice(1), [low(1, o2)]);
-      const A = rim(o), B = rim(o - 0.034), back = (pts, d) => pts.map((p) => [p[0] - d, p[1], p[2]]);
-      sh.grid([A, B, back(B, 0.050)], FR); sh.line(A, 0.010, FR); sh.line(back(B, 0.004), 0.0016, EDGE);
-      sh.grid(run(0, 1, 4, (k) => run(RA, Math.PI - RA, 14, (a) => at(K.dome(K.roof(a) - 0.03 - 0.80 * k, a, -0.030)))), DRK);
-      for (const q of [-1, 1]) { const e = q > 0 ? RA : Math.PI - RA; sh.line(run(0, 1, 6, (k) => at(K.dome(cx + 1.80 - 0.80 * k, e, -0.020))), 0.018, SAT); }      // larguero sobre la ventanilla
-    } else sh.line(run(-0.56, 0.56, 18, (z) => [X(2.46 + def.seat[0] - 1.35 * z * z), 0.765 - 0.10 * z * z, z]), 0.0045, SAT);      // filo del parabrisas
-    // borde de la puerta: apoya sobre la chapa, siga la altura que siga
+      const cx = R.cx, topL = (z) => [X(1.97 + cx - 0.35 * z * z), R.T[1] - 0.006 - 0.20 * z * z, z];
+      sh.line(run(-0.45, 0.45, 12, topL), 0.017, SAT);
+      sh.grid(run(0, 1, 3, (k) => run(-0.45, 0.45, 10, (z) => { const p = topL(z); return [p[0] - 0.8 * k, p[1] + 0.02 * k, z]; })), DRK);
+      for (const q of [-1, 1]) {
+        const P = new THREE.CatmullRomCurve3([[1.90, 0.042, 0.45, 0], [2.18, 0.070, 0.530, 2], [2.48, 0.085, 0.550, 3], [2.76, 0.080, 0.500, 4]].map((p) => new THREE.Vector3(X(p[0] + cx), R.T[p[3]] - p[1], q * p[2])));
+        sh.add(new THREE.TubeGeometry(P, 14, 0.0135, 8, false), SAT);      // el parante es carrocería: negro
+      }
+    } else sh.line(run(-0.56, 0.56, 18, (z) => [X(2.52 - 1.35 * z * z), 0.755 - 0.10 * z * z, z]), 0.0045, SAT);      // filo del parabrisas
+    // borde de la puerta
     for (const q of [-1, 1]) {
-      const d0 = 1.0 + def.seat[0], d1 = 2.33 + def.seat[0];
-      sh.line(run(d0, d1, 10, (u) => [X(u), sk(u) + 0.008, q * 0.550]), 0.014, SAT);
-      sh.grid(run(d0, d1, 10, (u) => [sk(u), sk(u) - 0.10, 0.30].map((y, i) => [X(u), y, q * (0.544 - 0.012 * i)])), CRB);
-      sh.line(run(d0 + 0.2, d1 - 0.1, 12, (u) => [X(u), sk(u) - 0.095, q * 0.524]), 0.0013, EDGE);
+      sh.line(run(1.0, 2.60, 10, (u) => [X(u), sk(u) + 0.008, q * 0.550]), 0.014, SAT);
+      sh.grid(run(1.0, 2.60, 10, (u) => [sk(u), sk(u) - 0.10, 0.30].map((y, i) => [X(u), y, q * (0.544 - 0.012 * i)])), CRB);
+      sh.line(run(1.2, 2.45, 12, (u) => [X(u), sk(u) - 0.095, q * 0.529]), 0.0013, EDGE);
+    }
+    // paredes, torpedo y la chapa que se ve de este lado del vidrio: son carrocería, van con el material de afuera (sin la luz de los instrumentos)
+    const ch = Builder(THREE, merge);
+    {
+      const yS = Math.min(...run(1.0, 2.6, 8, (u) => skin(u, 0.54))) - 0.02, fw = Math.max(0, R.cx), eB = D.open ? null : cv('B'), LAC = M.lac;
+      for (const q of [-1, 1]) {
+        ch.box(X(1.86), (0.05 + yS) / 2, q * 0.520, 1.76, yS - 0.05, 0.012, M.matte); ch.box(X(2.64), (0.05 + yS) / 2, q * 0.575, 0.012, yS - 0.05, 0.13, M.hole);
+        if (eB) ch.grid(run(1.0, uC, 16, (u) => { const e = clamp(eB(u) + 0.012, 0.36, 0.535); return run(0, 1, 4, (k) => { const z = e + (0.552 - e) * k; return [X(u), skin(u, z), q * z]; }); }), LAC);
+      }
+      ch.loft([[2.76, 0.52, 0.36, -0.006, 0.98, 0.10], [2.58, 0.525, 0.36, 0.003, 0.97, 0.12], [2.42, 0.525, 0.38, 0.006, 0.96, 0.14]].map(([u, w, y, l, k, ch]) => sec(X(u + fw), w, y, cc(u + fw) + l, k, ch)), M.matte);
+      ch.grid(run(uC, 2.78, 6, (u) => run(-0.552, 0.552, 24, (z) => [X(u), skin(u, Math.abs(z)), z])), LAC);
+      if (D.open) ch.grid(run(1.14, 2.30, 6, (u) => [0.015, 0.27, 0.53].map((z) => [X(u), skin(u, 0.5 * cw(u)) + 0.004, -sd * z])), LAC);        // tapa de la plaza vacía
     }
 
-    // torpedo: nace al pie del parabrisas, de puerta a puerta, y termina en un canto redondo del lado del piloto; de ahí baja el frente hasta los
-    // pies. Los instrumentos de cada uno van apoyados en él. A los costados, los umbrales del monocasco: con eso se lee la bañera
-    const lipU = (z) => 2.405 - 0.32 * z * z, ZS = run(-0.535, 0.535, 24, (z) => z), shelf = [[0.24, -0.075], [0.10, 0.004], [0.030, 0.010], [0.006, 0.002], [0, -0.014]];
-    c.grid(shelf.map(([u, y]) => ZS.map((z) => [X(lipU(z) + u), 0.606 + y - 0.05 * z * z, z])), CRB);
-    c.grid([[0, 0.592], [0.022, 0.530], [0.030, 0.440], [0.110, 0.300]].map(([u, y]) => ZS.map((z) => [X(lipU(z) + u), y - (y > 0.55 ? 0.05 * z * z : 0), z])), CRB);
-    edge(ZS.map((z) => [X(lipU(z)) - 0.001, 0.602 - 0.05 * z * z, z])); edge(ZS.map((z) => [X(lipU(z) + 0.028), 0.440, z]));
-    if (id !== 'verdugo' && id !== 'mistral') for (const q of [-1, 1]) {
-      const S = [[2.42, 0.075, 0.440], [1.95, 0.080, 0.415], [1.05, 0.085, 0.395]].map(([u, w, y]) => sec(X(u), w, 0.16, y, 0.80, 0.18, q * (0.535 - w)));
-      c.loft(S, CRB); edge([[X(2.40), 0.441, q * 0.400], [X(1.95), 0.416, q * 0.391], [X(1.05), 0.396, q * 0.382]]);
-    }
     const face = (z, y) => X(DASH[id](z, y)[0] + 0.002);
     if (id === 'larga') {                 // envolvente: una sola curva que nace de una puerta, pasa por delante y muere en la otra
       const T = (z) => 0.655 + 0.10 * z * z, Bo = (z) => 0.545 - 0.42 * z * z;
       c.grid(run(-0.54, 0.54, 40, (z) => [0, 0.33, 0.67, 1].map((k) => { const y = T(z) + (Bo(z) - T(z)) * k; return [face(z, y), y, z]; })), ALU);
-      c.grid(run(-0.54, 0.54, 40, (z) => [[face(z), T(z), z], [face(z) + 0.05, T(z) + 0.006, z], [X(2.47), 0.632, z]]), P1);
+      c.grid(run(-0.54, 0.54, 40, (z) => [[face(z), T(z), z], [face(z) + 0.05, T(z) + 0.006, z], [X(2.60), 0.640, z]]), P1);
       edge(run(-0.54, 0.54, 40, (z) => [face(z) - 0.003, T(z), z])); edge(run(-0.54, 0.54, 40, (z) => [face(z) - 0.003, Bo(z), z]));
       for (let i = 0; i < 7; i++) { const z = 0.02 + i * 0.045; toggles(1, DASH.larga(z)[0], 0.556, z, 0); } lever(1.98, -0.02, 0.56);
-      // del otro lado, una caja baja con tapas: la electrónica
-      c.box(X(2.06), 0.375, 0.235, 0.46, 0.22, 0.30, CRB); edge([[X(2.29), 0.486, 0.085], [X(1.83), 0.486, 0.085], [X(1.83), 0.486, 0.385]]); for (const u of [2.14, 1.98]) edge([[X(u), 0.486, 0.10], [X(u), 0.486, 0.37]]);
-      for (const u of [2.21, 2.06, 1.90]) c.rod([X(u), 0.484, 0.345], [X(u), 0.492, 0.345], 0.011, ALU, 14);
+      c.box(X(2.10), 0.40, 0.30, 0.42, 0.22, 0.30, CRB); c.line([[X(1.0), 0.95, 0.40], [X(1.9), 1.0, 0.40]], 0.017, ALU);
     } else if (id === 'carga') {          // capilla: un solo bulto frente al piloto, con todo adentro. El resto queda vacío. Túnel al medio
       const pod = (k, g) => { const a = Math.PI * k, C = Math.cos(a), N = Math.sin(a); return k <= 1 ? [zs + 0.168 * g * Math.sign(C) * Math.pow(Math.abs(C), 0.55), 0.578 + 0.092 * g * Math.pow(N, 0.75)] : [zs + 0.168 * g * Math.sign(C) * Math.pow(Math.abs(C), 0.45), 0.578 - 0.048 * g * Math.pow(-N, 0.45)]; };
       const ks = run(0, 2, 56, (k) => k), at = (k, g, du) => { const p = pod(k, g); return [face(p[0]) + du, p[1], p[0]]; };
@@ -1013,7 +1048,7 @@
       for (const q of [-1, 1]) { c.grid(ys.map((y) => [[face(0, y), y, q * wd(y)], [face(0, y) + 0.05, y - 0.12, q * (wd(y) + 0.022)], [face(0, y) + 0.10, y - 0.34, q * (wd(y) + 0.03)]]), P1); edge(ys.map((y) => [face(0, y) - 0.002, y + 0.0015, q * wd(y)])); }
       for (let i = 0; i < 6; i++) { const y = 0.505 + (i >> 1) * 0.016, z = (i % 2 ? 1 : -1) * 0.030, u = face(0, y); c.rod([u, y, z], [u - 0.006, y + 0.018, z], 0.0036, ALU, 6); c.box(u - 0.0065, y + 0.020, z, 0.003, 0.002, 0.003, DOT); }
       c.box(X(2.02), 0.40, -sd * 0.30, 0.50, 0.26, 0.34, CRB); for (let i = 0; i < 5; i++) c.box(X(1.92 + i * 0.05), 0.534, -sd * 0.30, 0.012, 0.012, 0.30, ALU);
-      c.line([[X(2.40), 0.62, -sd * 0.50], [X(1.10), 0.55, -sd * 0.50]], 0.018, SAT); lever(1.98, -sd * 0.02, 0.57);
+      for (const q of [-1, 1]) c.line([[X(1.0), 1.055, q * 0.42], [X(1.84), 1.085, q * 0.42]], 0.018, SAT); c.line([[X(2.40), 0.62, -sd * 0.50], [X(1.10), 0.55, -sd * 0.50]], 0.018, SAT); lever(1.98, -sd * 0.02, 0.57);
     } else if (id === 'verdugo') {        // monocasco: carbono limpio, bordes altos a los lados de las piernas
       for (const q of [-1, 1]) edge([[X(2.62), 0.6415, zs + q * 0.237], [X(2.05), 0.6265, zs + q * 0.260], [X(1.45), 0.6055, zs + q * 0.268]]);
       edge(run(-0.24, 0.24, 10, (z) => [X(2.438), 0.656 - 0.35 * z * z, zs + z]));
@@ -1038,7 +1073,7 @@
       toggles(3, 2.10, 0.492, -0.050, 0.030); lever(1.94, -0.02, 0.575, DRK);
     } else if (id === 'nacht') {          // hoja: nace ancha frente al piloto, dobla hacia él y se afina hasta desaparecer del otro lado
       const T = (d) => 0.660 - 0.10 * Math.max(0, d) - 0.9 * Math.pow(Math.max(0, -d - 0.10), 2), Bo = (d) => 0.530 + 0.078 * Math.pow(Math.max(0, d) / 0.52, 2), ds = run(-0.30, 0.52, 44, (d) => d), at = (d, y, du) => [face(zs + d, y) + (du || 0), y, zs + d];
-      c.grid(ds.map((d) => [0, 0.33, 0.67, 1].map((k) => at(d, T(d) + (Bo(d) - T(d)) * k))), CRB); c.grid(ds.map((d) => [at(d, T(d)), at(d, T(d) + 0.006, 0.05), [X(2.48), 0.612, zs + d]]), DRK); c.grid(ds.map((d) => [at(d, Bo(d)), at(d, Bo(d) - 0.004, 0.10)]), P1);
+      c.grid(ds.map((d) => [0, 0.33, 0.67, 1].map((k) => at(d, T(d) + (Bo(d) - T(d)) * k))), CRB); c.grid(ds.map((d) => [at(d, T(d)), at(d, T(d) + 0.006, 0.05), [X(2.62), 0.640, zs + d]]), P1); c.grid(ds.map((d) => [at(d, Bo(d)), at(d, Bo(d) - 0.004, 0.10)]), P1);
       edge(ds.map((d) => at(d, T(d), -0.002))); edge(ds.map((d) => at(d, Bo(d), -0.002)));
       c.box(X(1.96), 0.36, zs + 0.27, 0.90, 0.22, 0.16, P1); edge([[X(2.40), 0.471, zs + 0.195], [X(1.52), 0.471, zs + 0.195]]); edge([[X(2.40), 0.471, zs + 0.345], [X(1.52), 0.471, zs + 0.345]]); toggles(5, 2.10, 0.482, zs + 0.225, 0.024); lever(1.90, zs + 0.27, 0.575);
     } else if (id === 'mistral') {        // al medio y simétrico: una media luna fina de lado a lado, y nada más
@@ -1052,17 +1087,18 @@
       const V3 = (d, y, du) => [face(zs + d, y) + (du || 0), y, zs + d], poly = (a, m) => c.grid(run(0, 1, 6, (k) => run(0, 1, 6, (s) => V3(a[0][0] + (a[1][0] - a[0][0]) * k + ((a[3][0] - a[0][0]) * (1 - k) + (a[2][0] - a[1][0]) * k) * s, a[0][1] + (a[1][1] - a[0][1]) * k + ((a[3][1] - a[0][1]) * (1 - k) + (a[2][1] - a[1][1]) * k) * s))), m);
       const CE = [[-0.115, 0.650], [0.115, 0.650], [0.115, 0.535], [-0.115, 0.535]], RI = [[0.115, 0.650], [0.430, 0.605], [0.360, 0.545], [0.115, 0.535]], LE = [[-0.115, 0.650], [-0.290, 0.625], [-0.255, 0.560], [-0.115, 0.535]];
       for (const p of [CE, RI, LE]) { poly(p, CRB); edge([...p, p[0]].map(([d, y]) => V3(d, y, -0.002))); }
-      c.grid([[-0.290, 0.625], [-0.115, 0.650], [0.115, 0.650], [0.430, 0.605]].map(([d, y]) => [V3(d, y), [X(2.48), 0.592, zs + d]]), DRK);
+      c.grid([[-0.290, 0.625], [-0.115, 0.650], [0.115, 0.650], [0.430, 0.605]].map(([d, y]) => [V3(d, y), [X(2.62), 0.640, zs + d]]), P1);
       for (const [d, y] of [[-0.20, 0.575], [0.22, 0.570]]) c.rod([X(2.34), y, zs + d], [X(2.60), 0.42, zs + d * 0.8], 0.012, ALU, 10);
-      c.box(X(2.00), 0.38, zs + 0.26, 0.70, 0.16, 0.13, P1); edge([[X(2.34), 0.461, zs + 0.195], [X(1.66), 0.461, zs + 0.195]]); toggles(4, 2.12, 0.472, zs + 0.220, 0.026); lever(1.92, zs + 0.26, 0.580, DRK);
+      c.line([[X(1.0), 0.985, -sd * 0.44], [X(1.88), 1.000, -sd * 0.44]], 0.015, SAT); c.box(X(2.00), 0.38, zs + 0.26, 0.70, 0.16, 0.13, P1); edge([[X(2.34), 0.461, zs + 0.195], [X(1.66), 0.461, zs + 0.195]]); toggles(4, 2.12, 0.472, zs + 0.220, 0.026); lever(1.92, zs + 0.26, 0.580, DRK);
     } else if (id === 'yunque') {         // taller: chapa, caños gruesos, presión de turbo y perilla grande
       c.box(X(2.43), 0.640, 0, 0.20, 0.060, 1.06, CRB); c.box(X(2.335), 0.600, 0, 0.010, 0.120, 1.04, P1); across(2.329, 0.6615, -0.52, 0.52); across(2.329, 0.5395, -0.52, 0.52);
       c.rod([X(2.325), 0.560, -sd * 0.15], [X(2.285), 0.560, -sd * 0.15], 0.020, P1, 20); edge(run(0, TAU, 18, (a) => [X(2.284), 0.560 + 0.0195 * Math.sin(a), -sd * 0.15 + 0.0195 * Math.cos(a)])); toggles(5, 2.325, 0.555, -sd * 0.22, -sd * 0.04);
+      c.line(run(-0.42, 0.42, 10, (z) => [X(1.90 - 0.35 * z * z), 1.082 - 0.20 * z * z, z]), 0.013, ALU); c.line([[X(1.0), 1.03, -sd * 0.44], [X(1.90), 1.045, -sd * 0.44]], 0.014, ALU);
       c.line([[X(2.30), 0.62, -sd * 0.48], [X(1.2), 0.40, -sd * 0.14]], 0.016, ALU); lever(2.00, -sd * 0.01, 0.62, RED);
     }
     c.rod([X(1.0), 0.3, 0], [X(1.0), 0.31, 0], 0.01, DRK, 4);
-    const own = c.build(), cb = def.cabin; own.translate(def.seat[0] - cb.in, def.seat[1] + cb.up, 0);
-    return merge([sh.build(), own], false);
+    const own = c.build(), base = sh.build(), shell = ch.build(); own.translate(def.seat[0], def.seat[1], 0); for (const g of [base, shell]) g.translate(def.seat[0] - R.cx, 0, 0);
+    return { inner: merge([base, own], false), shell };
   }
 
   function buildWheel(THREE) {
@@ -1208,9 +1244,37 @@
   // Filtros: la "personalidad" de la lente. Un solo pase final (más un búfer chico según el filtro).
   // Óptica digital impecable: nada de mugre, rayones ni ruido, y nada que parpadee.
   // =====================================================================
-  NG.FILTERS = [{ id: 'limpio', nombre: 'Clean' }, { id: 'casco', nombre: 'Helmet' }, { id: 'retro', nombre: 'Broadcast \'89' }, { id: 'fosforo', nombre: 'Phosphor' },
-    { id: 'onboard', nombre: 'Onboard' }, { id: 'tubo', nombre: 'Tube 480i' }, { id: 'nocturno', nombre: 'Low Light' }, { id: 'ambar', nombre: 'Mono Amber' }, { id: 'anamorfico', nombre: 'Anamorphic' }];
-  for (const f of NG.FILTERS) f.name = f.nombre;
+  // En familias: nitidez, transmisión, cámara a bordo, fósforo, y el resto. Los id no se tocan: están guardados en los ajustes
+  NG.FILTERS = [['limpio', 'Clean'], ['filo', 'Razor'], ['amplio', 'Wide'],
+    ['retro', 'Broadcast \'89'], ['betacam', 'Betacam'], ['senal', 'Weak Signal'], ['microondas', 'Microwave Link'], ['kinescopio', 'Kinescope'],
+    ['onboard', 'Onboard'], ['vivo', 'Onboard Live'], ['pez', 'Fisheye'],
+    ['fosforo', 'Phosphor'], ['estela', 'Long Decay'], ['radar', 'P7 Radar'], ['monitor', 'Pit Monitor'], ['vectorial', 'Vector'],
+    ['casco', 'Helmet'], ['tubo', 'Tube 480i'], ['nocturno', 'Low Light'], ['ambar', 'Mono Amber'], ['anamorfico', 'Anamorphic']].map(([id, nombre]) => ({ id, nombre, name: nombre }));
+  // Qué lleva cada uno. def = bloques de LENS_FS | curve = de qué perilla de FX sale la curvatura (kc la multiplica; con norm vale igual en
+  // cualquier formato) | eye = exposición automática [perilla, mínimo, máximo, segundos] | lag = estela de luz por color (s) | streak = destello
+  // horizontal (1) o vertical (2) | blocks = compresión en movimiento | ca = aberración | neck = la cabeza acusa los golpes | inset = el
+  // menú se corre de los bordes | zoom = cuánto más abre el campo, manejando | bloom, persist, grille, soft, bleed, warm, lines, pix = cuánto de cada cosa respecto de FX | a = uAmtA
+  const LENTES = {
+    limpio: {}, casco: { def: ['CASCO'], curve: 'visorBarrel', eye: ['eye', 0.72, 1.30, 1.1], ca: 0.0022, neck: 1, inset: 1 },
+    retro: { def: ['RETRO'], curve: 'retroBarrel', norm: 1, neck: 1 }, fosforo: { def: ['FOSFORO'], curve: 'crtBarrel', lag: ['decayR', 'decayG', 'decayB'], bloom: 1.15 },
+    onboard: { def: ['ONBOARD'], curve: 'onBarrel', norm: 1, eye: ['onEye', 0.58, 1.55, 0.75], blocks: 1, ca: 0.0030, neck: 1, inset: 1 },
+    tubo: { def: ['TUBO'], curve: 'tubeBarrel' }, nocturno: { def: ['NOCTURNO'], lag: ['lag', 'lag', 'lag'] }, ambar: { def: ['AMBAR'] }, anamorfico: { def: ['ANAMORFICO'], streak: 1, ca: 0.0030 },
+    // nitidez
+    filo: { def: ['FILO'], bloom: 0.62 }, amplio: { def: ['AMPLIO'], curve: 'onBarrel', norm: 1, kc: 1.3, zoom: 1.28, neck: 1 },
+    // transmisión: exteriores con el derrame vertical del sensor | señal al límite | enlace que se corta bajo los aros | monitor filmado
+    betacam: { def: ['RETRO', 'BETACAM'], curve: 'retroBarrel', norm: 1, kc: 0.5, neck: 1, streak: 2, a: 24, soft: 0.7, bleed: 0.8, warm: 0.6, lines: 0.6, pix: 0.35 },
+    senal: { def: ['RETRO', 'SENAL'], curve: 'retroBarrel', norm: 1, neck: 1, a: 1.8, soft: 1.7, bleed: 3.4, warm: 1.6 },
+    microondas: { def: ['RETRO', 'SENAL'], curve: 'retroBarrel', norm: 1, kc: 0.8, neck: 1, a: 0.3, gate: 1, soft: 1.1, bleed: 1.5 },
+    kinescopio: { def: ['RETRO', 'KINE'], curve: 'retroBarrel', norm: 1, neck: 1, soft: 1.5, bleed: 0.2, warm: 1.5, lines: 0, pix: 0 },
+    // a bordo: la misma cámara, salida al aire | ojo de pez casi redondo, de exposición lenta
+    vivo: { def: ['ONBOARD', 'RETRO', 'VIVO'], curve: 'onBarrel', norm: 1, kc: 0.9, eye: ['onEye', 0.62, 1.45, 0.75], blocks: 0.5, ca: 0.0025, neck: 1, inset: 1, soft: 0.8, warm: 0.8, pix: 0.8 },
+    pez: { def: ['ONBOARD', 'PEZ'], curve: 'onBarrel', norm: 1, kc: 2.9, zoom: 1.34, eye: ['onEye', 0.50, 1.75, 2.6], blocks: 0.4, ca: 0.0045, neck: 1, inset: 1 },
+    // fósforo: persistencia larguísima | P7 de radar: destello frío y cola ámbar | la cámara a bordo en un P4 de boxes | vectorial
+    estela: { def: ['FOSFORO'], curve: 'crtBarrel', lag: [1.7, 0.75, 1.15], bloom: 1.15, persist: 1.9 },
+    radar: { def: ['RADAR'], curve: 'crtBarrel', lag: [0.80, 0.80, 0.80], bloom: 1.05, persist: 1 },
+    monitor: { def: ['FOSFORO', 'MONITOR'], curve: 'onBarrel', norm: 1, kc: 0.8, lag: [0.13, 0.13, 0.13], bloom: 1.1, grille: 0, neck: 1, inset: 1 },
+    vectorial: { def: ['VECTORIAL'], curve: 'crtBarrel', lag: [0.09, 0.09, 0.09], bloom: 0.85 },
+  };
 
   const FX = {            // perillas de los filtros (todas en vivo, en R.options.fx)
     shunt: 1,             // sacudón del auto entero al enganchar una marcha (0 = nada, 2 = doble); vale con cualquier filtro
@@ -1244,19 +1308,19 @@
     #ifdef RETRO
       uniform float uSoft, uBleed, uWarm, uLines, uPix, uPitch;
     #endif
-    #ifdef FOSFORO
+    #if defined(FOSFORO) || defined(NOCTURNO) || defined(RADAR) || defined(VECTORIAL)
       uniform sampler2D tPersist; uniform float uPersist, uGrille;
     #endif
-    uniform float uAmtA, uAmtB, uTime;      // perillas del filtro activo (ver FX)
+    uniform float uAmtA, uAmtB, uTime;      // perillas del filtro activo (ver FX). uTime va de 0 a 60: lo periódico usa vueltas enteras por minuto
+    uniform float uGate, uLive; uniform vec3 uTele;      // corte del enlace 0..1 | 1 = manejando, 0 = con el menú | velocidad, lateral y freno
     #ifdef ONBOARD
       uniform sampler2D tEye;
     #endif
-    #ifdef NOCTURNO
-      uniform sampler2D tPersist;
-    #endif
-    #ifdef ANAMORFICO
+    #if defined(ANAMORFICO) || defined(BETACAM)
       uniform sampler2D tStreak;
     #endif
+    float h2(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
+    float turn(float n) { return uTime * n * 0.10471976; }      // n vueltas por minuto
     vec2 toUv(vec2 p) { return p / vec2(uAspect, 1.0) + 0.5; }
     float roundBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 
@@ -1284,6 +1348,19 @@
       vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
       float r2 = dot(p, p), rc = 0.25 * (uAspect * uAspect + 1.0);
       vec2 uv = toUv(p * (1.0 + uBarrel * r2) / (1.0 + uBarrel * rc));
+      #ifdef SENAL
+        // sincronismo que respira: los renglones se corren despacio, unos pocos px. Con el enlace cortado, algunas bandas se van de lugar
+        float sx = 0.0013 * sin(vUv.y * 6.0 + turn(11.0)) + 0.0007 * sin(vUv.y * 21.0 - turn(23.0)) + (h2(vec2(floor(vUv.y * 288.0), floor(uTime * 10.0))) - 0.5) * 0.0005, brk = 0.0;
+        sx = sx * uAmtA + 0.018 * smoothstep(0.035, 0.0, vUv.y) * uAmtA;
+        if (uGate > 0.0) {
+          float bd = floor(vUv.y * 17.0 + sin(vUv.y * 9.0)), tk = floor(uTime * 9.0), hb = h2(vec2(bd, tk));
+          brk = uGate * smoothstep(0.45, 0.80, hb); sx += brk * (h2(vec2(tk, bd + 3.0)) - 0.5) * 0.055;
+        }
+        uv.x += sx * (1.0 - 0.85 * clamp(-texture2D(tDiffuse, uv).a, 0.0, 1.0));      // el tablero y el menú casi no se mueven
+      #endif
+      #ifdef KINE
+        uv += vec2(sin(turn(13.0)) * 0.0005, sin(turn(19.0)) * 0.0007 + sin(turn(7.0)) * 0.0004) * uLive;      // la película pasea apenas en la ventanilla
+      #endif
       vec4 t0 = texture2D(tDiffuse, uv), bl = texture2D(tBloom, uv);
       vec3 gl = bl.rgb * bl.a;             // el bloom se suma acá (antes eran dos pasadas más a resolución completa)
       float disp = clamp(-t0.a, 0.0, 1.0), own = 1.0 - clamp(t0.a, 0.0, 1.0);
@@ -1336,7 +1413,11 @@
         // sensor chico con gran angular: realce de bordes, exposición automática que respira, y en movimiento lo oscuro se parte en bloques
         vec2 ox = vec2(1.4 * uRes.z, 0.0), oy = vec2(0.0, 1.4 * uRes.w);
         vec3 nb = 0.25 * (texture2D(tDiffuse, uv + ox).rgb + texture2D(tDiffuse, uv - ox).rgb + texture2D(tDiffuse, uv + oy).rgb + texture2D(tDiffuse, uv - oy).rgb);
-        c += clamp(t0.rgb - nb, -0.05, 0.25) * 0.55 * (1.0 - disp);
+        #ifdef PEZ
+          c = mix(c, nb + gl, 0.35 * uLive * (1.0 - disp));      // el centro va muy ampliado: ahí el realce marcaría los escalones
+        #else
+          c += clamp(t0.rgb - nb, -0.05, 0.25) * 0.55 * (1.0 - disp);
+        #endif
         float bz = floor(uRes.y / 75.0), bq = uAmtB * (1.0 - own) * (1.0 - smoothstep(0.007, 0.028, lum(max(c, nb))));
         if (bq > 0.01) {
           vec2 b0 = (floor(uv * uRes.xy / bz) + 0.5) * bz * uRes.zw, bh = 0.25 * bz * uRes.zw;
@@ -1369,9 +1450,49 @@
         vec3 fl = texture2D(tStreak, uv).rgb; c += mix(fl, lum(fl) * vec3(1.05, 0.95, 1.10), 0.45) * uAmtA * (1.0 - 0.7 * disp);
       #endif
 
+      #if defined(FILO) || defined(AMPLIO)
+        {
+          vec2 ax = vec2(uRes.z, 0.0), ay = vec2(0.0, uRes.w); vec3 nb = 0.25 * (texture2D(tDiffuse, uv + ax).rgb + texture2D(tDiffuse, uv - ax).rgb + texture2D(tDiffuse, uv + ay).rgb + texture2D(tDiffuse, uv - ay).rgb);
+          #ifdef FILO
+            c += clamp(t0.rgb - nb, -0.10, 0.50) * 1.15 * (1.0 - 0.6 * disp);
+            c += t0.rgb * smoothstep(0.25, 1.2, lum(t0.rgb)) * 0.8 * (1.0 - disp);      // el neón, al blanco en el centro
+          #else
+            c += clamp(t0.rgb - nb, -0.05, 0.25) * 0.60 * (1.0 - disp);
+          #endif
+        }
+      #endif
+      #ifdef BETACAM
+        // menos lo que es parejo a lo ancho: una línea acostada no hace velo, solo hacen columna las luces sueltas y las paradas
+        { vec3 fl = vec3(0.0); for (int i = 0; i < 6; i++) fl += texture2D(tStreak, uv + vec2((float(i) - 2.5) * 0.052, 0.0)).rgb;
+          vec3 sm = max(texture2D(tStreak, uv).rgb - fl * 0.158, 0.0) * vec3(1.05, 0.86, 0.96) * uAmtA * uLive; c += sm / (1.0 + 6.0 * lum(sm)) * (1.0 - 0.85 * disp); }    // la columna entera del sensor se carga con cada luz fuerte
+      #endif
+      #ifdef RADAR
+        float late = lum(texture2D(tPersist, uv).rgb); late = max(late - 0.35 * lum(c), 0.0) * uPersist * (1.0 - disp) * (1.0 - own);
+      #endif
+      #ifdef VECTORIAL
+        {
+          // solo aristas: queda lo que es más claro que lo que tiene a los dos lados. Donde lo es en las cuatro direcciones hay un vértice: el haz se demora y brilla de más
+          float R = 2.6 * uRes.y / 900.0, l0 = lum(t0.rgb), hm = 0.0, hn = 9.0;
+          for (int i = 0; i < 4; i++) { float a = float(i) * 0.78539816; vec2 o = vec2(cos(a), sin(a)) * R * uRes.zw; float h = l0 - max(lum(texture2D(tDiffuse, uv + o).rgb), lum(texture2D(tDiffuse, uv - o).rgb)); hm = max(hm, h); hn = min(hn, h); }
+          float ed = smoothstep(0.0015, 0.030, hm), vx = smoothstep(0.03, 0.25, hn), keep = max(disp, 0.0);
+          vec3 q = max(c - gl, 0.0), hot = q / max(max(q.r, max(q.g, q.b)), 1e-3);
+          q = q * mix(0.05, 1.25, ed) + hot * ed * 0.12 + (hot * 0.5 + 0.5) * vx * 1.1;
+          q += max(texture2D(tPersist, uv).rgb - 0.6 * q, 0.0) * 0.35 * uPersist * (1.0 - own) + gl * 0.42;
+          c = mix(q, c, keep);
+        }
+      #endif
+
       gl_FragColor = vec4(max(c, 0.0), 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+
+      #ifdef FILO
+        { vec3 g = max(gl_FragColor.rgb - 0.022, 0.0) * 1.05; float L = dot(g, vec3(0.30, 0.59, 0.11)); g = mix(vec3(L), g, 1.12); g = mix(g, g * g * (3.0 - 2.0 * g), 0.30) * 1.06; gl_FragColor.rgb = max(g, 0.0); }      // negro absoluto
+      #endif
+      #ifdef PEZ
+        { float e = length(p / vec2(0.46 * min(uAspect, 1.78), 0.560)); e = mix(e, 0.0, 1.0 - uLive);      // el círculo del lente entra por los costados; con el menú se abre
+          gl_FragColor.rgb *= (1.0 - 0.55 * smoothstep(0.62, 1.0, e)) * (1.0 - smoothstep(0.985, 1.025, e)); }
+      #endif
 
       #ifdef ONBOARD
         { vec3 g = gl_FragColor.rgb; g = mix(vec3(dot(g, vec3(0.30, 0.59, 0.11))), g, 0.78) * vec3(1.03, 1.0, 1.02);
@@ -1422,13 +1543,57 @@
         vec3 tri = 1.0 + 0.15 * uPix * cos(cell.x - vec3(0.0, 2.0943951, 4.1887902));
         float row = 1.0 + (0.17 * uPix + 0.5 * uLines) * cos(cell.y);
         g *= mix(vec3(1.0), tri * row, (1.0 - 0.25 * disp) * smoothstep(0.04, 0.20, max(g.r, max(g.g, g.b))));
+        #ifdef SENAL
+          g = mix(g, vec3(dot(g, vec3(0.30, 0.59, 0.11))), 0.85 * brk * (1.0 - disp)) * (1.0 + 0.10 * uAmtA);      // en el corte se pierde el color, no la luz: nada destella. Lo blando se compensa con ganancia
+          g += (h2(floor(gl_FragCoord.xy * vec2(0.5, 1.0)) + fract(floor(uTime * 15.0) * 0.618) * 91.0) - 0.5) * (0.020 * uAmtA + 0.05 * brk) * (1.0 - 0.7 * disp);
+        #endif
+        #ifdef BETACAM
+          g = mix(g, g * g * (3.0 - 2.0 * g), 0.22) * vec3(0.95, 0.985, 1.02);      // video de exteriores: más contraste y menos cálido
+        #endif
+        #ifdef KINE
+          { float v = mix(dot(g, vec3(0.30, 0.59, 0.11)), max(g.r, max(g.g, g.b)), 0.50 * (1.0 - own)), row2 = 1.0 + 0.10 * cos(cell.y) * smoothstep(0.05, 0.4, v) * (1.0 - 0.5 * disp);
+            v = pow(max(v * 1.04 - 0.012, 0.0), 0.92) * row2; v += (h2(gl_FragCoord.xy + fract(floor(uTime * 24.0) * 0.618) * 71.0) - 0.5) * 0.014 * (1.0 - disp);
+            g = mix(vec3(0.020, 0.018, 0.021), vec3(0.965, 0.935, 0.880), clamp(v, 0.0, 1.0)) * (1.0 - 0.50 * smoothstep(0.50, 1.12, length(p / vec2(0.60 * uAspect, 0.64)))); }
+        #endif
         gl_FragColor.rgb = g;              // a pantalla completa: sin marco ni viñeta
+      #endif
+      #ifdef RADAR
+        {
+          vec3 g = gl_FragColor.rgb; float v = mix(dot(g, vec3(0.30, 0.59, 0.11)), max(g.r, max(g.g, g.b)), 0.45 * (1.0 - own)), z = clamp(late * 2.3, 0.0, 0.62);
+          v = smoothstep(0.015, 1.0, v * 1.12);
+          // barrido: una vuelta cada 7,5 s; lo que toca sube un poco y se apaga despacio
+          vec2 q = (uv - uFocus) * vec2(uAspect, 1.0); float d = fract(atan(q.y, q.x) * 0.15915494 + uTime / 7.5), sw = smoothstep(0.0, 0.012, d) * exp(-d * 5.5) * smoothstep(0.05, 0.35, length(q)) * uLive * (1.0 - disp) * (1.0 - own);
+          vec3 k = vec3(0.90, 0.93, 1.0) * v * (1.0 + 0.30 * sw) + vec3(1.0, 0.56, 0.20) * z * (1.0 - v) + vec3(0.050, 0.034, 0.022) * sw + vec3(0.010, 0.009, 0.012);
+          float cx = roundBox(p, vec2(0.5 * uAspect, 0.5) - 0.004, 0.060); gl_FragColor.rgb = k * (1.0 - smoothstep(-0.006, 0.003, cx)) * (1.0 - 0.30 * smoothstep(-0.26, 0.0, cx));
+        }
+      #endif
+      #ifdef VECTORIAL
+        { vec3 g = gl_FragColor.rgb; g = max(g - 0.010, 0.0); float cx = roundBox(p, vec2(0.5 * uAspect, 0.5) - 0.004, 0.045); gl_FragColor.rgb = g * (1.0 - smoothstep(-0.006, 0.003, cx)); }
       #endif
       #ifdef FOSFORO
         vec3 gm = 1.0 + uGrille * cos((gl_FragCoord.x + vec3(0.0, 1.0, 2.0)) * 2.0943951);
         gl_FragColor.rgb *= mix(vec3(1.0), gm, (1.0 - disp) * smoothstep(0.06, 0.30, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))));   // solo en lo iluminado: los negros quedan lisos
         float cx = roundBox(p, vec2(0.5 * uAspect, 0.5) - 0.004, 0.045);
         gl_FragColor.rgb *= (1.0 - smoothstep(-0.006, 0.003, cx)) * (1.0 - 0.22 * smoothstep(-0.22, 0.0, cx));
+        #ifdef MONITOR
+          { vec3 g = gl_FragColor.rgb; float v = mix(dot(g, vec3(0.30, 0.59, 0.11)), max(g.r, max(g.g, g.b)), 0.50 * (1.0 - own)), P = max(3.0, floor(uRes.y / 300.0 + 0.5));
+            v = pow(v, 0.94) * (1.0 + 0.16 * cos(gl_FragCoord.y * 6.2831853 / P) * smoothstep(0.03, 0.30, v) * (1.0 - 0.4 * disp));
+            float c2 = roundBox(p, vec2(0.5 * uAspect, 0.5) - 0.006, 0.12);
+            gl_FragColor.rgb = (vec3(0.012, 0.012, 0.015) + vec3(0.90, 0.93, 1.0) * v) * (1.0 - smoothstep(-0.008, 0.004, c2)) * (1.0 - 0.40 * smoothstep(0.55, 1.10, length(p / vec2(0.62 * uAspect, 0.66)))); }
+        #endif
+      #endif
+      #ifdef VIVO
+        if (uLive > 0.01) {
+          // gráfica de la casa: esquinas de cuadro, regla de velocidad con su marca, y el lateral en una fila de puntos. Sin una letra
+          vec2 hb = vec2(0.5 * uAspect, 0.5) - vec2(0.115, 0.095), q = abs(p) - hb; float px = uRes.w, o = 0.0, w = max(0.0011, 0.8 * px);
+          o += (step(abs(q.x), w) * step(-0.030, q.y) * step(q.y, w) + step(abs(q.y), w) * step(-0.030, q.x) * step(q.x, w)) * 0.55;
+          vec2 r = p - vec2(-hb.x + 0.030, -hb.y + 0.030); float n = r.x / 0.0075, i = floor(n);
+          if (i >= 0.0 && i < 40.0 && r.y > 0.0) { float tall = mod(i, 10.0) < 0.5 ? 0.017 : 0.010, on = step(i, uTele.x * 40.0); o += step(fract(n), 0.34) * step(r.y, tall) * mix(0.20, 0.85, on); }
+          vec2 l = p - vec2(hb.x - 0.030 - 0.135, -hb.y + 0.030); float m = l.x / 0.015, j = floor(m);
+          if (j >= 0.0 && j < 9.0) { float hit = 1.0 - smoothstep(0.4, 1.0, abs(j - 4.0 - uTele.y * 4.0)); o += (1.0 - smoothstep(0.0024, 0.0024 + px, length(vec2((fract(m) - 0.5) * 0.015, l.y - 0.006)))) * mix(0.25, 1.0, hit); }
+          float tl = step(length(p - vec2(hb.x - 0.028, hb.y - 0.026)), 0.0050);      // la luz de cámara al aire: fija
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.93, 0.91, 0.95), clamp(o, 0.0, 1.0) * 0.72 * uLive); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.42, 0.14), tl * 0.9 * uLive);
+        }
       #endif
     }`;
 
@@ -1441,12 +1606,11 @@
       uStreak: { value: 0 }, uChroma: { value: 0 }, uCA: { value: 0 }, uTone: { value: tone },
       uTunnel: { value: 0 }, uFrame: { value: 1 }, uReflex: { value: 0 }, uSway: { value: new THREE.Vector2() },
       uSoft: { value: 1 }, uBleed: { value: 1 }, uWarm: { value: 0 }, uLines: { value: 0 }, uPix: { value: 0 }, uPitch: { value: 3 }, uPersist: { value: 0 }, uGrille: { value: 0 },
-      uAmtA: { value: 0 }, uAmtB: { value: 0 }, uTime: { value: 0 }, tStreak: { value: null },
+      uAmtA: { value: 0 }, uAmtB: { value: 0 }, uTime: { value: 0 }, tStreak: { value: null }, uGate: { value: 0 }, uLive: { value: 1 }, uTele: { value: new THREE.Vector3() },
     };
     const mk = (fs, uniforms, defines) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines: defines || {}, depthTest: false, depthWrite: false });
-    const mats = { limpio: mk(LENS_FS, u), casco: mk(LENS_FS, u, { CASCO: 1 }), retro: mk(LENS_FS, u, { RETRO: 1 }), fosforo: mk(LENS_FS, u, { FOSFORO: 1 }) };
-    for (const k of ['onboard', 'tubo', 'nocturno', 'ambar', 'anamorfico']) mats[k] = mk(LENS_FS, u, { [k.toUpperCase()]: 1 });
-    const LAGS = { fosforo: 1, nocturno: 1 };       // los que dejan estela de luz (per)
+    const mats = {};
+    for (const k in LENTES) mats[k] = mk(LENS_FS, u, Object.fromEntries((LENTES[k].def || []).map((d) => [d, 1])));
     const rt = (w, h) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
 
     // ojo: 1x1 que sigue despacio a la luz media del cuadro (bandas del bloom + imagen), acotado: nunca un destello
@@ -1460,11 +1624,11 @@
 
     // destello anamórfico: dos pasadas horizontales sobre una copia chica de las luces, la segunda con pasos más largos
     const stk = [rt(1, 1), rt(1, 1)];
-    const stkMat = mk(`uniform sampler2D tIn; uniform float uStep, uCut; varying vec2 vUv;
-      void main(){ vec3 c = vec3(0.0); float w = 0.0;
-        for (int i = -8; i <= 8; i++) { float k = exp(-abs(float(i)) * 0.30), x = vUv.x + float(i) * uStep; w += k;
-          c += max(texture2D(tIn, vec2(x, vUv.y)).rgb - uCut, 0.0) * k * smoothstep(-0.01, 0.06, x) * smoothstep(1.01, 0.94, x); }      // lo de afuera del cuadro no aporta
-        gl_FragColor = vec4(c / w, 1.0); }`, { tIn: { value: null }, uStep: { value: 0 }, uCut: { value: 0 } });
+    const stkMat = mk(`uniform sampler2D tIn; uniform float uStep, uCut, uFall; uniform vec2 uDir; varying vec2 vUv;
+      void main(){ vec3 c = vec3(0.0); float w = 0.0, x0 = dot(vUv, uDir);
+        for (int i = -8; i <= 8; i++) { float k = exp(-abs(float(i)) * uFall), x = x0 + float(i) * uStep; w += k;
+          c += max(texture2D(tIn, vUv + uDir * (x - x0)).rgb - uCut, 0.0) * k * smoothstep(-0.01, 0.06, x) * smoothstep(1.01, 0.94, x); }      // lo de afuera del cuadro no aporta
+        gl_FragColor = vec4(c / w, 1.0); }`, { tIn: { value: null }, uStep: { value: 0 }, uCut: { value: 0 }, uFall: { value: 0.30 }, uDir: { value: new THREE.Vector2(1, 0) } });
 
     // fósforo: a un tercio de resolución, máximo entre las luces de ahora y lo anterior que se va apagando. Las luces se toman de
     // los niveles borrosos del bloom: nítidas, a 300 km/h dejarían un peine de copias (una por cuadro) en vez de una estela
@@ -1494,54 +1658,60 @@
       cu.bloomStrength.value = bloom.enabled ? bloom.strength : 0; cu.bloomRadius.value = bloom.radius; cu.bloomTintColors.value = bloom.bloomTintColors;
       pass(r, bloom.compositeMaterial, bloom.renderTargetsHorizontal[0]);
     }
-    let id = 'limpio', fresh = true, W = 1, H = 1, flip = 0;
+    let id = 'limpio', Z = LENTES.limpio, fresh = true, W = 1, H = 1, flip = 0;
+    const of = (v, d) => (v === undefined ? d : v), knob = (v) => (typeof v === 'string' ? fx[v] : v);
     const L = {
-      enabled: true, needsSwap: false, clear: false, renderToScreen: false, dt: 0.016, speed: 0, u,
+      enabled: true, needsSwap: false, clear: false, renderToScreen: false, dt: 0.016, speed: 0, u, live: 1, gate: 0,      // live: 1 manejando, 0 con el menú
       get id() { return id; },
+      get opt() { return Z; },
       set(next) {
         if (!mats[next]) next = 'limpio';
         if (next === id) return;
-        if (LAGS[id]) { per[0].dispose(); per[1].dispose(); }
-        if (id === 'anamorfico') { stk[0].dispose(); stk[1].dispose(); }
-        id = next; fresh = true; L.fit();
+        if (Z.lag) { per[0].dispose(); per[1].dispose(); }
+        if (Z.streak) { stk[0].dispose(); stk[1].dispose(); }
+        id = next; Z = LENTES[id]; fresh = true; L.fit();
       },
       barrel() {
-        if (id === 'retro') return fx.retroBarrel * 3.56 / (u.uAspect.value * u.uAspect.value + 1);      // misma curvatura en las esquinas con cualquier formato
-        if (id === 'onboard') return fx.onBarrel * 3.56 / (u.uAspect.value * u.uAspect.value + 1);
-        return id === 'casco' ? fx.visorBarrel : id === 'fosforo' ? fx.crtBarrel : id === 'tubo' ? fx.tubeBarrel : 0;
+        if (!Z.curve) return 0;
+        const k = of(Z.kc, 1);      // lo exagerado se modera con el menú a la vista, para que se lea derecho
+        return fx[Z.curve] * (k > 1 ? 1 + (k - 1) * L.live : k) * (Z.norm ? 3.56 / (u.uAspect.value * u.uAspect.value + 1) : 1);      // norm: misma curvatura en las esquinas con cualquier formato
       },
       fit() {
-        if (LAGS[id]) for (const t of per) t.setSize(Math.max(1, Math.round(W / 3)), Math.max(1, Math.round(H / 3)));
-        if (id === 'anamorfico') for (const t of stk) t.setSize(Math.max(1, Math.round(W / 8)), Math.max(1, Math.round(H / 4)));
+        if (Z.lag) for (const t of per) t.setSize(Math.max(1, Math.round(W / 3)), Math.max(1, Math.round(H / 3)));
+        if (Z.streak) for (const t of stk) t.setSize(Math.max(1, Math.round(W / (Z.streak > 1 ? 3 : 8))), Math.max(1, Math.round(H / (Z.streak > 1 ? 10 : 4))));
       },
       setSize(w, h) { W = Math.round(w); H = Math.round(h); u.uRes.value.set(W, H, 1 / W, 1 / H); u.uAspect.value = W / H; fresh = true; bloom.setSize(W, H); L.fit(); },
       dispose() { for (const t of eye.concat(per, stk)) t.dispose(); for (const k in mats) mats[k].dispose(); eyeMat.dispose(); stkMat.dispose(); perMat.dispose(); bloom.dispose(); },
       render(r, write) {
         runBloom(r);
         const a = flip, b = flip = 1 - flip;
-        if (id === 'casco' || id === 'onboard') {
-          const on = id === 'onboard', E = eyeMat.uniforms; E.tPrev.value = eye[a].texture; E.uAmt.value = on ? fx.onEye : fx.eye; E.uLim.value.set(on ? 0.58 : 0.72, on ? 1.55 : 1.30);
-          E.uK.value = fresh ? 1 : 1 - Math.exp(-L.dt / (on ? 0.75 : 1.1));
+        if (Z.eye) {
+          const E = eyeMat.uniforms; E.tPrev.value = eye[a].texture; E.uAmt.value = fx[Z.eye[0]]; E.uLim.value.set(Z.eye[1], Z.eye[2]);
+          E.uK.value = fresh ? 1 : 1 - Math.exp(-L.dt / Z.eye[3]);
           pass(r, eyeMat, eye[b]); u.tEye.value = eye[b].texture;
-        } else if (LAGS[id]) {
-          const D = perMat.uniforms.uDecay.value, n = id === 'nocturno';
-          if (fresh) D.set(0, 0, 0); else D.set(Math.exp(-L.dt / (n ? fx.lag : fx.decayR)), Math.exp(-L.dt / (n ? fx.lag : fx.decayG)), Math.exp(-L.dt / (n ? fx.lag : fx.decayB)));
+        }
+        if (Z.lag) {
+          const D = perMat.uniforms.uDecay.value;
+          if (fresh) D.set(0, 0, 0); else D.set(Math.exp(-L.dt / knob(Z.lag[0])), Math.exp(-L.dt / knob(Z.lag[1])), Math.exp(-L.dt / knob(Z.lag[2])));
           perMat.uniforms.tPrev.value = per[a].texture;
           pass(r, perMat, per[b]); u.tPersist.value = per[b].texture;
-        } else if (id === 'anamorfico') {
-          const S = stkMat.uniforms, x = 8 / W; S.tIn.value = g1; S.uStep.value = x * 1.5; S.uCut.value = 0.05; pass(r, stkMat, stk[0]);
-          S.tIn.value = stk[0].texture; S.uStep.value = x * 6; S.uCut.value = 0; pass(r, stkMat, stk[1]); u.tStreak.value = stk[1].texture;
+        }
+        if (Z.streak) {
+          const S = stkMat.uniforms, v = Z.streak > 1, x = v ? 0 : 8 / W; S.uDir.value.set(v ? 0 : 1, v ? 1 : 0); S.uFall.value = v ? 0.07 : 0.30;
+          S.tIn.value = g1; S.uStep.value = v ? 0.0085 : x * 1.5; S.uCut.value = v ? 0.03 : 0.05; pass(r, stkMat, stk[0]);
+          S.tIn.value = stk[0].texture; S.uStep.value = v ? 0.042 : x * 6; S.uCut.value = 0; pass(r, stkMat, stk[1]); u.tStreak.value = stk[1].texture;
         }
         u.uTime.value = (u.uTime.value + L.dt) % 60;
-        u.uAmtA.value = id === 'nocturno' ? fx.grain : id === 'ambar' ? fx.amberDither : id === 'anamorfico' ? 4.5 * fx.flare : 0;
-        u.uAmtB.value = id === 'onboard' ? fx.onBlocks * clamp(L.speed * 1.4, 0, 1) : id === 'anamorfico' ? fx.edgeBlur : 0;
+        u.uAmtA.value = id === 'nocturno' ? fx.grain : id === 'ambar' ? fx.amberDither : id === 'anamorfico' ? 4.5 * fx.flare : of(Z.a, 0);
+        u.uAmtB.value = Z.blocks ? Z.blocks * fx.onBlocks * clamp(L.speed * 1.4, 0, 1) : id === 'anamorfico' ? fx.edgeBlur : 0;
+        u.uGate.value = Z.gate ? L.gate * L.live : 0; u.uLive.value = L.live;
         fresh = false;
         const k = L.speed;
         u.uBarrel.value = L.barrel();
-        u.uStreak.value = fx.streak * k; u.uChroma.value = fx.chroma * k; u.uCA.value = id === 'casco' ? 0.0022 : id === 'onboard' || id === 'anamorfico' ? 0.0030 : 0;
+        u.uStreak.value = fx.streak * k; u.uChroma.value = fx.chroma * k; u.uCA.value = of(Z.ca, 0);
         u.uFrame.value = fx.visorFrame; u.uReflex.value = fx.visorReflex * (L.inside ? 1 : 0.4);
-        u.uSoft.value = fx.retroSoft; u.uBleed.value = fx.retroChroma; u.uWarm.value = fx.retroGlow; u.uLines.value = fx.retroLines; u.uPix.value = fx.retroMask; u.uPitch.value = Math.max(3, Math.round(H / 290));
-        u.uPersist.value = fx.persist; u.uGrille.value = fx.mask;
+        u.uSoft.value = fx.retroSoft * of(Z.soft, 1); u.uBleed.value = fx.retroChroma * of(Z.bleed, 1); u.uWarm.value = fx.retroGlow * of(Z.warm, 1); u.uLines.value = fx.retroLines * of(Z.lines, 1); u.uPix.value = fx.retroMask * of(Z.pix, 1); u.uPitch.value = Math.max(3, Math.round(H / 290));
+        u.uPersist.value = fx.persist * of(Z.persist, 1); u.uGrille.value = fx.mask * of(Z.grille, 1);
         pass(r, mats[id], L.renderToScreen ? null : write);
       },
     };
@@ -1841,13 +2011,13 @@
         // segunda imagen, débil y desplazada
         const sheet = (du, dy) => {
           const g = new THREE.PlaneGeometry(1, 1, 24, 10), p = g.attributes.position, th = 0.60;
-          for (let i = 0; i < p.count; i++) { const a = p.getX(i) * 2, b = p.getY(i) * 2, w = 1 + 0.10 * b, z = Z(0.045) + a * 0.175 * w, s = b * 0.098 - sd * a * 0.016 + 0.012 * a * a; p.setXYZ(i, X(2.60 + du - s * Math.cos(th) - 0.55 * z * z), 0.750 + dy + s * Math.sin(th), z); }
+          for (let i = 0; i < p.count; i++) { const a = p.getX(i) * 2, b = p.getY(i) * 2, w = 1 + 0.10 * b, z = Z(0.045) + a * 0.175 * w, s = b * 0.098 - sd * a * 0.016 + 0.012 * a * a; p.setXYZ(i, X(2.60 + du - s * Math.cos(th) - 0.55 * z * z), 0.778 + dy + s * Math.sin(th), z); }
           return g;
         };
         h.face.geometry = sheet(0, 0); h.face.material.depthTest = false; h.face.renderOrder = 6; root.add(h);
         const twin = mesh(sheet(0.030, 0.0085), lit(h.face.material.map, null, 0.20, true)); twin.material.depthTest = false; twin.renderOrder = 6; root.add(twin);
-        solid.box(X(2.40), 0.683, Z(0), 0.10, 0.018, 0.12, F); solid.box(X(2.40), 0.693, Z(0), 0.040, 0.002, 0.08, [0.004, 0.22, 0, 0]);      // ranura del proyector
         mount(live(0.070, 0.034, 1900, (S) => S.p + '/' + S.pb, (g, S, W, H) => { tally(g, S.p, 2, 2, W - 4, H * 0.44, WHT, 0.8); tally(g, S.pb, 2, H * 0.54, W - 4, H * 0.44, DIM, 1); }, { clear: true }), 2.385, 0.590, 0.200);
+        solid.box(X(2.40), 0.683, Z(0), 0.10, 0.018, 0.12, F); solid.box(X(2.40), 0.693, Z(0), 0.040, 0.002, 0.08, [0.004, 0.22, 0, 0]);      // ranura del proyector
       } else if (cb.id === 'verdugo') {            // telemetría de fines de los 80: tubo de imagen, dos columnas de luz y la marcha en puntos
         for (const s of [-1, 1]) { const l = sz(mount(lamps(0.022, 0.118, 10, 0, { vert: true }), 2.30, 0.606, s * 0.044), 0.52); l.add(part((b) => { b.box(0, 0, -0.012, 0.034, 0.126, 0.020, F); })); ups.push((dt, S) => l.set(S.led)); }
         const gd = sz(mount(live(0.100, 0.112, 1500, gearS, (g, S, W, H) => {
@@ -1899,7 +2069,7 @@
           }
           const c = at(Math.PI / 2, 0.50); if (S.msg) { mid(g, S.msg, c[0], c[1], pixFit(S.msg, W * 0.13, H * 0.3), RED); return; } mid(g, gearS(S), c[0], c[1], S.gear > 9 ? 4.0 : 5.4, WHT);        }, { clear: true, k: 0.72 }), 0, YC, 0);
         // velocidad y autos: grabados en los flancos del monocasco, acostados
-        const lay = (w, h, key, fn, z) => { const o = live(w, h, 1700, key, fn, { clear: true, k: 0.70 }); o.position.set(X(2.18), 0.6120, z); o.quaternion.setFromRotationMatrix(q.makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0.79, 0.613, 0), new THREE.Vector3(-0.613, 0.79, 0))); root.add(o); solid.box(X(2.1835), 0.6075, z, 0.064, 0.007, 0.080, F, 0.660); };      // sobre el flanco, en una cuña que mira al piloto
+        const lay = (w, h, key, fn, z) => { const o = live(w, h, 1700, key, fn, { clear: true, k: 0.70 }); o.position.set(X(2.18), 0.5925, z); o.quaternion.setFromRotationMatrix(q.makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0.029, 0).normalize(), new THREE.Vector3(-0.029, 1, 0).normalize())); root.add(o); };
         lay(0.070, 0.060, (S) => S.kmh, (g, S, W, H) => mid(g, String(S.kmh), W / 2, H / 2, 4.4, WHT), 0.408);
         lay(0.070, 0.060, (S) => S.p + '/' + S.pb, (g, S, W, H) => { tally(g, S.p, 6, H * 0.18, W - 12, H * 0.24, WHT, 0.9); tally(g, S.pb, 6, H * 0.56, W - 12, H * 0.24, LIL, 0.8); }, -0.408);
       } else if (cb.id === 'orca') {               // tres planos, tres datos: a la izquierda la marcha, al medio las vueltas en escalera, a la derecha la velocidad
@@ -3028,9 +3198,6 @@
               c += uIC * ((0.75 * pow(s, 60.0) + 0.16 * pow(s, 9.0)) * (0.08 + F0) * (0.25 + gl) + 0.0045 * max(dot(N, L), 0.0)) / (0.35 + d * d * 9.0);
             }
             if (vM.z < -4.0) c += vC * 0.05;     // marcas y botones: un punto de luz
-            // la noche entra por el parabrisas: claridad muy baja, de adelante y arriba. Es lo que da volumen a torpedo, umbrales y forros
-            float dl = dot(N, normalize(fw0 * 0.55 + vU * 0.84));
-            c += (uGlow * 0.35 + vec3(0.200, 0.186, 0.235)) * (0.025 * max(dl, 0.0) + 0.0040 * (0.5 + 0.5 * dl)) * (0.35 + gl);
           #endif
         #endif
         #ifndef RING
@@ -3101,9 +3268,9 @@
     const pMat = carMat(0xe9e0ff), wheelMat = carMat(0xe9e0ff, false, true);      // carrocería | habitáculo y volante (toman el color de su tablero)
     wheelMat.uniforms.uAcc.value = 1.0;
     const player = new THREE.Group();
-    const pBody = new THREE.Mesh(new THREE.BufferGeometry(), pMat), pTop = new THREE.Mesh(pBody.geometry, pMat), pInner = new THREE.Mesh(pBody.geometry, wheelMat);
-    pBody.frustumCulled = pTop.frustumCulled = pInner.frustumCulled = false;
-    player.add(pBody, pTop, pInner);
+    const pBody = new THREE.Mesh(new THREE.BufferGeometry(), pMat), pTop = new THREE.Mesh(pBody.geometry, pMat), pInner = new THREE.Mesh(pBody.geometry, wheelMat), pShell = new THREE.Mesh(pBody.geometry, pMat);
+    pBody.frustumCulled = pTop.frustumCulled = pInner.frustumCulled = pShell.frustumCulled = false;
+    player.add(pBody, pTop, pInner, pShell);
     scene.add(player);
     let pKit = null, setCabin = null;      // setCabin: arma el puesto de manejo (se define con el volante)
     const grid = [];                     // carrocerías que usan los rivales
@@ -3113,7 +3280,7 @@
       pKit = kit(def);
       if (setCabin) setCabin(def.cabin);
       pBody.geometry = pKit.geo.body; pTop.geometry = pKit.geo.top;
-      if (pKit.geo.inner) pInner.geometry = pKit.geo.inner;
+      if (pKit.geo.inner) { pInner.geometry = pKit.geo.inner; pShell.geometry = pKit.geo.shell; }
       const lmp = def.clase === 'lmp';
       for (const k in kits) { kits[k].n = 0; if (kits[k].rivals) kits[k].rivals.count = 0; }
       grid.length = 0;
@@ -3500,7 +3667,8 @@
           // de cerca se apaga: lo que pasa al costado del auto no titila
           float near = smoothstep(5.0, 30.0, dist);
           vec3 col = texture2D(uTex, vec2(vK > 3.5 ? 1.0 - vUv.x : vUv.x, vUv.y)).rgb, c;
-          float A = max(col.r, max(col.g, col.b)); c = col / max(A, 1e-3) * 0.30; A = min(A * 3.0, 1.0) * mix(0.10, 1.0, near);
+          float A = max(col.r, max(col.g, col.b)); c = col / max(A, 1e-3) * 0.30; if (fract(vK) > 0.1) c = vec3(1.0, 0.46, 0.14) * 0.42;      // ámbar: habla de la curva que sigue
+          A = min(A * 3.0, 1.0) * mix(0.10, 1.0, near);
           gl_FragColor = vec4(mix(c, ngSky(normalize(vW - cameraPosition)), ngFog(dist)), A * in1);
         }`,
     }), NSG, { iInf: 2 });
@@ -3550,13 +3718,13 @@
     }
     let filN = 0;
     const placeFil = (q) => q.m.position.set(q.x - ox, q.y - oy, q.z - oz);
-    function addFil(k0, k1, out, j, sev) {
+    function addFil(k0, k1, out, j, sev, lift, zi) {
       const q = fils[filN++ % NF], A = q.m.geometry.attributes, P = [];
       for (let i = 0; i <= FN; i++) {
-        const t = i / FN, k = k0 + (k1 - k0) * t, f = track.frame(k * DS, F0), a = Math.PI * Math.pow(t, 1.55), d = out * (wdAt(k * DS) - 0.7 - j * 0.9) * Math.cos(a), h = secY(k * DS, d) + 1.15 + (10.5 - j * 1.3) * Math.sin(a);
+        const t = i / FN, k = k0 + (k1 - k0) * t, f = track.frame(k * DS, F0), a = Math.PI * Math.pow(t, 1.55), d = out * (wdAt(k * DS) - 0.7 - j * 0.9) * Math.cos(a), h = secY(k * DS, d) + 1.15 + (10.5 + lift - j * 1.3) * Math.sin(a);
         P.push([f.px + f.rx * d + f.ux * h, f.py + f.ry * d + f.uy * h, f.pz + f.rz * d + f.uz * h, k * DS]);
       }
-      [q.x, q.y, q.z] = P[0]; q.s0 = k0 * DS; q.s1 = k1 * DS;
+      [q.x, q.y, q.z] = P[0]; q.s0 = k0 * DS; q.s1 = k1 * DS; q.m.userData.zone = zi;
       for (let i = 0; i <= FN; i++) {
         const p = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(FN, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
         for (let e = 0; e < 2; e++) {
@@ -3569,16 +3737,27 @@
     // Señales de una zona de frenada (track.zone: grado 1 a 3 según la secuencia entera). El grado se dice dos veces, con el mismo número:
     // cuántos filamentos avisan antes, y de a cuántas vienen las flechas de la pared adentro. Curva sin zona = se pasa a fondo: ninguna señal
     const WARN = 2.8, CHEV = 2.7, GAP = [17, 21, 26];           // s de aviso antes de frenar | m entre flechas de un grupo | m de grupo a grupo, por grado
-    function brakeZone(z) {
-      const n = z.grade, out = -z.dir;
-      const a0 = Math.max(z.kBrake - Math.round(WARN * z.vIn / DS), signs.end + 4, track.firstK), a1 = z.kTurn;      // no pisa la curva anterior
-      if (a1 - a0 > 24) for (let j = 0; j < n; j++) addFil(a0 + j * 5, a1, out, j, [0.15, 0.5, 1][n - 1]);
-      const s1 = z.kExit * DS, w = CHEV * (n - 1);
-      let s = Math.max(z.kTurn * DS, signs.chev + GAP[n - 1] - w);
-      do {                                                       // siempre hay al menos un grupo, y ninguno sale incompleto
-        for (let j = 0; j < n; j++) { const q = s + j * CHEV, wd = wdAt(q); addSign(q / DS, out * (wd - 0.06), 2.5 + secY(q, wd), out < 0 ? 3 : 4, 2.6, 2.4, out); }
+    // Encadenadas: el aviso nunca se acorta. Si pisa la curva anterior se ven los dos, y los filamentos de la segunda cruzan más alto (LIFT2).
+    // Y si la que sigue es más grave (worse), las flechas de la primera llegan hasta su vértice; de ahí en más ya hablan de la otra: su grado,
+    // su lado, y en ámbar
+    const LIFT2 = 6, CHAIN = 3.0;                               // m | s entre el vértice de una y la frenada de la otra
+    const worse = (z) => { const y = track.zone(z.i + 1); return y && y.grade > z.grade && y.sBrake - z.sApex < CHAIN * (z.vApex + y.vIn) / 2 ? y : null; };
+    function chevrons(s, s1, n, out, amber) {                    // siempre hay al menos un grupo, y ninguno sale incompleto
+      const w = CHEV * (n - 1);
+      do {
+        for (let j = 0; j < n; j++) { const q = s + j * CHEV, wd = wdAt(q); addSign(q / DS, out * (wd - 0.06), 2.5 + secY(q, wd), (out < 0 ? 3 : 4) + (amber ? 0.25 : 0), 2.6, 2.4, out); }
         signs.chev = s + w; s += GAP[n - 1];
       } while (s + w <= s1);
+    }
+    function brakeZone(z) {
+      const n = z.grade, out = -z.dir, y = worse(z);
+      const a0 = Math.max(z.kBrake - Math.round(WARN * z.vIn / DS), track.firstK), a1 = z.kTurn, lift = a0 < signs.end + 4 ? LIFT2 : 0;
+      if (a1 - a0 > 24) for (let j = 0; j < n; j++) addFil(a0 + j * 5, a1, out, j, [0.15, 0.5, 1][n - 1], lift, z.i);
+      chevrons(Math.max(z.sTurn, signs.chev + GAP[n - 1] - CHEV * (n - 1)), y ? z.sApex : z.sExit, n, out);
+      if (y) {
+        const s = Math.max(z.sApex, signs.chev + 10), s1 = y.sTurn - 6;
+        if (s + CHEV * (y.grade - 1) < s1) chevrons(s, s1, y.grade, -y.dir, true);
+      }
       signs.end = z.kApex;
     }
     function scanSigns() {
@@ -3586,13 +3765,14 @@
       for (S.i = Math.max(S.i, N - 256); S.i < N; S.i++) {
         const z = track.zone(S.i);
         if (!z || z.kExit < track.firstK) continue;
-        if (z.kExit > top) break;
+        if (z.kExit > top || (S.i === N - 1 && track.zoneK < z.kApex + 170)) break;      // todavía no se sabe si atrás viene otra
         brakeZone(z);
       }
     }
 
+    let sNow = 0;
     function updateWorld(k, s, dt) {
-      scanTrack();
+      sNow = s; scanTrack();
       scanSigns();
       for (const q of fils) q.m.visible = q.s1 > s - 40 && q.s0 < s + 660;
       const c0 = Math.floor((k - BEHIND) / CHUNK), c1 = Math.floor((k + AHEAD) / CHUNK);
@@ -3649,8 +3829,8 @@
     setCabin = (cb) => {
       seatC = cb; const z = cb.side * SEAT, on = cb.screen === 'wheel', st = pKit.def.seat || [0, 0];
       SP.set(st[0], st[1], 0); post.position.copy(SP);
-      EYE.z = HUB.z = z; HUB.x = cb.hub[0] + AX_R; HUB.y = cb.hub[1];
-      cockpit.position.copy(HUB); dash.position.set(-cb.in, cb.up, 0);
+      EYE.z = HUB.z = z; HUB.y = on ? 0.665 : 0.574;
+      cockpit.position.copy(HUB);
       const n = new THREE.Vector3().subVectors(EYE, HUB); n.y *= 0.9; n.normalize();
       const x = new THREE.Vector3(0, 0, 1);
       cockpit.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(n, x), n));
@@ -3694,8 +3874,16 @@
       g2.fillStyle = col; g2.fillRect(r ? DW - bx - fill : bx, yb, fill, h);
       g2.globalAlpha = 1;
     }
+    // lo que muestra el tablero: la frenada más grave de los próximos 4 s, no la primera
+    const NX = { dir: 0, kmh: 0, dist: 0, grade: 0 };
+    function worst(x, v) {
+      let z = x && x.dir && x.grade && track.nextZone ? track.nextZone(sNow) : null, best = z;
+      while (z && (z = track.zone(z.i + 1)) && z.sBrake < sNow + 4 * Math.max(v, 20)) if (z.grade > best.grade) best = z;
+      if (!best || best.sApex - sNow <= x.dist + 1) return x;
+      NX.dir = best.dir; NX.kmh = best.vApex * 3.6; NX.dist = best.sApex - sNow; NX.grade = best.grade; return NX;
+    }
     function stepNext(dt, d) {
-      const x = d.next, want = !!(x && x.dir && x.dist >= 0), cur = Math.abs(d.kmh || 0);
+      const x = worst(d.next, Math.abs(d.kmh || 0) / 3.6), want = !!(x && x.dir && x.dist >= 0), cur = Math.abs(d.kmh || 0);
       const same = want && x.dir === N.dir && Math.abs(x.kmh - N.kmh) < 30 && x.dist < N.dist + 40;
       if (want && (same || N.a < 0.02)) {
         const sev = x.grade ? [0.08, 0.26, 0.60][x.grade - 1] : clamp((cur - x.kmh) / Math.max(cur, 30), 0, 1);      // con grado: el mismo que dicen los filamentos y las flechas
@@ -4013,7 +4201,7 @@
       // en el menú se van armando de a una las que faltan, así cambiar de modelo andando no traba
       if ((menu || f.menu) && !intro.I.on && ++idle > 20) { idle = 0; prebuild(); }
       dash.visible = cock;
-      pTop.visible = !cock; cockpit.visible = cock; pInner.visible = cock && !!pKit.geo.inner;
+      pTop.visible = !cock; cockpit.visible = cock; pInner.visible = pShell.visible = cock && !!pKit.geo.inner;
       pMat.uniforms.uAcc.value = cock ? 0.55 : cam === 'tcam' && pKit.def.clase === 'lmp' ? 0.75 : 1.55;     // de cerca, las líneas propias más tenues
       spinner.rotation.z = -(f.wheelRad || 0);
       pBrake += ((st.brake > 0.04 ? 1 : 0) - pBrake) * ease(dt, 0.05);
@@ -4075,19 +4263,20 @@
       if (cock && f.display) {
         updateDisplay(dt, f.display);
         player.updateMatrixWorld();
-        for (let i = 0; i < 2; i++) cabinU.uIP.value[i].copy(board.lamp[i]).applyMatrix4(board.wheel ? cockpit.matrixWorld : dash.matrixWorld);
+        for (let i = 0; i < 2; i++) cabinU.uIP.value[i].copy(board.lamp[i]).applyMatrix4(board.wheel ? cockpit.matrixWorld : post.matrixWorld);
         const l = 0.50 + 0.35 * S.led; cabinU.uIC.value.set(board.tint.r * l, board.tint.g * l, board.tint.b * l);
       }
 
       // --- cámara (solidaria a la terna del auto: su "arriba" es la normal de la pista) ---
       const fov = menu ? 42 : f.fov || 60, near = cam === 'chase' || menu ? 0.4 : 0.15;
       lens.set(f.filter || 'limpio');
-      const casco = lens.id === 'casco' && !menu, neck = casco || ((lens.id === 'retro' || lens.id === 'onboard') && !menu), inset = lens.id === 'casco' || lens.id === 'onboard', on3 = f.speedFx !== false && !menu;
+      const casco = lens.id === 'casco' && !menu, neck = !!lens.opt.neck && !menu, inset = !!lens.opt.inset, on3 = f.speedFx !== false && !menu;
       const vu = clamp((st.speed * 3.6 - fx.v0) / (fx.v1 - fx.v0), 0, 1);
       fast += ((on3 ? fx.over * (1 - Math.pow(1 - vu, 1.6)) * sstep(0, 0.35, vu) : 0) - fast) * ease(dt, 0.45);
       if (fast < 1e-4) fast = 0;
       // la lente agranda el centro: se abre el campo lo mismo, para que el volante y la pista queden del mismo tamaño
-      const wide = 1 + lens.barrel() * 0.25 * (camera.aspect * camera.aspect + 1);
+      lens.live = menu ? 0 : sstep(0.35, 1, blend) * (1 - menu3d.amount) * (intro.I.on ? 0 : 1);
+      const wide = (1 + lens.barrel() * 0.25 * (camera.aspect * camera.aspect + 1)) * (1 + ((lens.opt.zoom || 1) - 1) * lens.live);
       // tirón: acelerando fuerte el campo se abre un poco, frenando se cierra; pega al empezar y afloja si se mantiene
       const tug = 0.4 * ax + 0.6 * (ax - axS);
       spring(pull, on3 ? 2.2 * fx.pull * soft(tug / (tug > 0 ? 12 : 40), 1) : 0, dt, 8);
@@ -4104,7 +4293,7 @@
       } else if (camera.view && camera.view.enabled) camera.clearViewOffset();
       moveHead(dt, neck, casco, st, 9.81 + P.kv * st.vx * st.vx);
       stepCrash(dt, menu ? null : f.hit);
-      bloom.strength = O.bloomStrength * (1 + fx.speedBloom * fast) * (lens.id === 'fosforo' ? 1.15 : 1);
+      bloom.strength = O.bloomStrength * (1 + fx.speedBloom * fast) * (lens.opt.bloom || 1);
       const slip = st.speed > 4 ? Math.atan2(st.vy, Math.max(Math.abs(st.vx), 4)) : 0;
       look += (clamp(slip * 0.35 + (st.r || 0) * 0.05, -0.12, 0.12) - look) * ease(dt, 0.18);
       // mirada: ángulo hacia el punto de la pista 30 m adelante, sobre o bajo el plano del auto
@@ -4187,6 +4376,11 @@
       lens.dt = dt; lens.inside = cock; lens.speed = fast * calm; lens.u.uTunnel.value = tunnel * calm;
       lens.u.uSway.value.set(-head.z[0] * 1.6 - head.yaw[0] * 0.8, head.y[0] * 1.5 + head.pitch[0] * 1.2);
 
+      if (lens.opt.gate) {                                       // enlace por microondas: se corta un instante al pasar bajo cada aro
+        let past = 1e9; for (const a of arches) if (a.b !== null && s - a.s > -6) past = Math.min(past, s - a.s);
+        const t = (past + 6) / Math.max(st.speed, 25); lens.gate = sstep(0, 0.07, t) * (1 - sstep(0.22, 0.55, t));
+      }
+      lens.u.uTele.value.set(clamp(st.speed * 3.6 / 420, 0, 1), clamp(ay / 40, -1, 1), clamp(st.brake || 0, 0, 1));
       composer.render(dt);
     };
     R.lens = lens; R.head = head; R.crash = crash; R.menu = menu3d; R.intro = intro;
