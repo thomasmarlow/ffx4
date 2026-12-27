@@ -1246,8 +1246,11 @@
   // =====================================================================
   // En familias: nitidez, transmisión, cámara a bordo, fósforo, y el resto. Los id no se tocan: están guardados en los ajustes
   NG.FILTERS = [['limpio', 'Clean'], ['filo', 'Razor'], ['amplio', 'Wide'],
-    ['retro', 'Broadcast \'89'], ['betacam', 'Betacam'], ['senal', 'Weak Signal'], ['microondas', 'Microwave Link'], ['kinescopio', 'Kinescope'],
-    ['onboard', 'Onboard'], ['vivo', 'Onboard Live'], ['pez', 'Fisheye'],
+    ['retro', 'Broadcast \'89'], ['betacam', 'Betacam'], ['kinescopio', 'Kinescope'],
+    ['senal', 'Weak Signal'], ['fantasma', 'Ghosting'], ['deriva', 'Horizontal Hold'], ['lateral', 'Corner Loss'], ['encendido', 'Ignition Noise'],
+    ['microondas', 'Microwave Link'], ['visual', 'Line of Sight'], ['bloques', 'Digital Link'], ['helicoptero', 'Helicopter Relay'], ['malenlace', 'Weak Link'],
+    ['pez', 'Fisheye'], ['mirilla', 'Keyhole'], ['cabeza', 'Head Cam'], ['pezdebil', 'Fisheye Weak'], ['pezenlace', 'Fisheye Link'], ['limite', 'Last Signal'],
+    ['onboard', 'Onboard'], ['vivo', 'Onboard Live'],
     ['fosforo', 'Phosphor'], ['estela', 'Long Decay'], ['radar', 'P7 Radar'], ['monitor', 'Pit Monitor'], ['vectorial', 'Vector'],
     ['casco', 'Helmet'], ['tubo', 'Tube 480i'], ['nocturno', 'Low Light'], ['ambar', 'Mono Amber'], ['anamorfico', 'Anamorphic']].map(([id, nombre]) => ({ id, nombre, name: nombre }));
   // Qué lleva cada uno. def = bloques de LENS_FS | curve = de qué perilla de FX sale la curvatura (kc la multiplica; con norm vale igual en
@@ -1268,7 +1271,23 @@
     kinescopio: { def: ['RETRO', 'KINE'], curve: 'retroBarrel', norm: 1, neck: 1, soft: 1.5, bleed: 0.2, warm: 1.5, lines: 0, pix: 0 },
     // a bordo: la misma cámara, salida al aire | ojo de pez casi redondo, de exposición lenta
     vivo: { def: ['ONBOARD', 'RETRO', 'VIVO'], curve: 'onBarrel', norm: 1, kc: 0.9, eye: ['onEye', 0.62, 1.45, 0.75], blocks: 0.5, ca: 0.0025, neck: 1, inset: 1, soft: 0.8, warm: 0.8, pix: 0.8 },
-    pez: { def: ['ONBOARD', 'PEZ'], curve: 'onBarrel', norm: 1, kc: 2.9, zoom: 1.34, eye: ['onEye', 0.50, 1.75, 2.6], blocks: 0.4, ca: 0.0045, neck: 1, inset: 1 },
+    pez: { def: ['ONBOARD', 'PEZ'], curve: 'onBarrel', norm: 1, kc: 2.9, zoom: 1.34, eye: ['onEye', 0.50, 1.75, 2.6], blocks: 0.4, ca: 0.0045, neck: 1, inset: 1, circ: [0.82, 0.56] },
+    // De acá para abajo, hijos de Weak Signal, Microwave Link y Fisheye. circ = radios del círculo visible, en altos de pantalla | src = de qué
+    // depende la mala recepción (ver reception): lateral, mundo | swing = la señal va de lo primero (recepción buena) a lo segundo (mala) |
+    // loss = cuánto llega a cortarse por eso, sin contar los aros | pose = cómo se mueve la cámara: helicóptero o cabeza | hold = guarda un cuadro
+    fantasma: { def: ['RETRO', 'SENAL', 'ECO'], curve: 'retroBarrel', norm: 1, neck: 1, a: 0.9, soft: 1.3, bleed: 2.0, warm: 1.2 },
+    deriva: { def: ['RETRO', 'SENAL', 'DERIVA'], curve: 'retroBarrel', norm: 1, neck: 1, a: 1.3, soft: 1.4, bleed: 2.4, warm: 1.3 },
+    lateral: { def: ['RETRO', 'SENAL'], curve: 'retroBarrel', norm: 1, neck: 1, a: 2.6, soft: 1.8, bleed: 3.6, warm: 1.5, src: 'lateral', swing: [0.12, 1], loss: 0.42 },
+    encendido: { def: ['RETRO', 'SENAL', 'MOTOR'], curve: 'retroBarrel', norm: 1, neck: 1, a: 0.8, soft: 1.3, bleed: 2.2, warm: 1.3 },
+    visual: { def: ['RETRO', 'SENAL'], curve: 'retroBarrel', norm: 1, kc: 0.8, neck: 1, a: 1.7, gate: 1, soft: 1.4, bleed: 2.4, src: 'mundo', swing: [0.10, 1], loss: 0.55 },
+    bloques: { def: ['ONBOARD', 'BLOQUES'], curve: 'onBarrel', norm: 1, kc: 0.55, eye: ['onEye', 0.70, 1.35, 0.75], blocks: 1, ca: 0.0010, neck: 1, inset: 1, gate: 1, src: 'mundo', loss: 0.40, hold: 1 },
+    helicoptero: { def: ['RETRO', 'SENAL', 'POSE'], curve: 'retroBarrel', norm: 1, kc: 0.6, zoom: 1.06, neck: 1, a: 0.6, gate: 1, soft: 1.2, bleed: 1.8, pose: 'helicoptero' },
+    malenlace: { def: ['RETRO', 'SENAL', 'TONO'], curve: 'retroBarrel', norm: 1, neck: 1, a: 1.6, gate: 1.15, soft: 1.6, bleed: 3.2, warm: 1.5 },
+    mirilla: { def: ['ONBOARD', 'PEZ'], curve: 'onBarrel', norm: 1, kc: 2.0, zoom: 1.45, eye: ['onEye', 0.55, 1.60, 2.0], blocks: 0.3, ca: 0.0140, neck: 1, inset: 1, circ: [0.46, 0.42] },
+    cabeza: { def: ['ONBOARD', 'PEZ', 'POSE'], curve: 'onBarrel', norm: 1, kc: 2.4, zoom: 1.30, eye: ['onEye', 0.60, 1.55, 1.2], blocks: 0.7, ca: 0.0050, neck: 1, inset: 1, circ: [0.92, 0.62], pose: 'cabeza' },
+    pezdebil: { def: ['ONBOARD', 'PEZ', 'RETRO', 'SENAL'], curve: 'onBarrel', norm: 1, kc: 2.7, zoom: 1.30, eye: ['onEye', 0.55, 1.65, 2.6], ca: 0.0040, neck: 1, inset: 1, circ: [0.82, 0.56], a: 1.6, soft: 1.5, bleed: 3.0, warm: 1.3 },
+    pezenlace: { def: ['ONBOARD', 'PEZ', 'RETRO', 'SENAL'], curve: 'onBarrel', norm: 1, kc: 2.7, zoom: 1.30, eye: ['onEye', 0.55, 1.65, 2.6], ca: 0.0040, neck: 1, inset: 1, circ: [0.82, 0.56], a: 0.35, gate: 1, soft: 1.0, bleed: 1.5 },
+    limite: { def: ['ONBOARD', 'PEZ', 'RETRO', 'SENAL', 'TONO'], curve: 'onBarrel', norm: 1, kc: 2.7, zoom: 1.30, eye: ['onEye', 0.55, 1.65, 3.2], ca: 0.0050, neck: 1, inset: 1, circ: [0.80, 0.55], a: 2.1, gate: 1.15, soft: 1.7, bleed: 3.4, warm: 1.4, src: 'mundo', swing: [0.55, 1], loss: 0.45 },
     // fósforo: persistencia larguísima | P7 de radar: destello frío y cola ámbar | la cámara a bordo en un P4 de boxes | vectorial
     estela: { def: ['FOSFORO'], curve: 'crtBarrel', lag: [1.7, 0.75, 1.15], bloom: 1.15, persist: 1.9 },
     radar: { def: ['RADAR'], curve: 'crtBarrel', lag: [0.80, 0.80, 0.80], bloom: 1.05, persist: 1 },
@@ -1312,6 +1331,7 @@
       uniform sampler2D tPersist; uniform float uPersist, uGrille;
     #endif
     uniform float uAmtA, uAmtB, uTime;      // perillas del filtro activo (ver FX). uTime va de 0 a 60: lo periódico usa vueltas enteras por minuto
+    uniform vec2 uCirc, uTilt; uniform vec3 uMotor; uniform vec4 uPose; uniform float uTono, uSeed, uSel; uniform sampler2D tHold;
     uniform float uGate, uLive; uniform vec3 uTele;      // corte del enlace 0..1 | 1 = manejando, 0 = con el menú | velocidad, lateral y freno
     #ifdef ONBOARD
       uniform sampler2D tEye;
@@ -1346,12 +1366,22 @@
 
     void main() {
       vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-      float r2 = dot(p, p), rc = 0.25 * (uAspect * uAspect + 1.0);
-      vec2 uv = toUv(p * (1.0 + uBarrel * r2) / (1.0 + uBarrel * rc));
+      vec2 pw = p;
+      #ifdef POSE
+        { float a = uPose.z, C = cos(a), S = sin(a); pw = mat2(C, S, -S, C) * p * uPose.w + uPose.xy; }      // la cámara se mueve: la imagen gira y se corre, los bordes de la lente no
+      #endif
+      float r2 = dot(pw, pw), rc = 0.25 * (uAspect * uAspect + 1.0);
+      vec2 uv = toUv(pw * (1.0 + uBarrel * r2) / (1.0 + uBarrel * rc));
+      #ifdef DERIVA
+        uv.x += (vUv.y - 0.5) * uTilt.x + uTilt.y;      // se pierde el enganche horizontal: la imagen se inclina y vuelve. Cerca del horizonte casi no se mueve
+      #endif
       #ifdef SENAL
         // sincronismo que respira: los renglones se corren despacio, unos pocos px. Con el enlace cortado, algunas bandas se van de lugar
         float sx = 0.0013 * sin(vUv.y * 6.0 + turn(11.0)) + 0.0007 * sin(vUv.y * 21.0 - turn(23.0)) + (h2(vec2(floor(vUv.y * 288.0), floor(uTime * 10.0))) - 0.5) * 0.0005, brk = 0.0;
         sx = sx * uAmtA + 0.018 * smoothstep(0.035, 0.0, vUv.y) * uAmtA;
+        #ifdef MOTOR
+          sx += 0.0020 * uMotor.z * sin(vUv.y * uMotor.y - uMotor.x);
+        #endif
         if (uGate > 0.0) {
           float bd = floor(vUv.y * 17.0 + sin(vUv.y * 9.0)), tk = floor(uTime * 9.0), hb = h2(vec2(bd, tk));
           brk = uGate * smoothstep(0.45, 0.80, hb); sx += brk * (h2(vec2(tk, bd + 3.0)) - 0.5) * 0.055;
@@ -1405,6 +1435,13 @@
         // la croma corrida solo suma color: nunca deja un borde más oscuro que el fondo (parecería suciedad)
         vec3 a0 = y * c / max(lum(c), 1e-4);
         c = mix(a0, max(y + ch - lum(ch), a0 * 0.92), 0.75 * still * (1.0 - 0.3 * disp));
+        #ifdef ECO
+          // multitrayecto: la misma señal llega otra vez, rebotada y más tarde. La copia va y viene, y cambia de distancia
+          { float ex = 0.021 + 0.011 * sin(turn(4.0)) + 0.003 * sin(turn(11.0)), ew = 0.34 + 0.20 * sin(turn(7.0)) + 0.08 * sin(turn(17.0));
+            vec4 e1 = texture2D(tDiffuse, uv - vec2(ex, 0.0)), e2 = texture2D(tDiffuse, uv - vec2(ex * 2.2, 0.0));      // alfa negativo = texto o instrumento: no hace eco
+            c += (min(e1.rgb, 1.2) * ew * (1.0 - clamp(-e1.a, 0.0, 1.0)) + min(e2.rgb, 1.2) * ew * 0.45 * (1.0 - clamp(-e2.a, 0.0, 1.0))) * vec3(0.90, 0.80, 1.0) * (1.0 - 0.85 * disp) * uLive
+              * (1.0 - uSel * smoothstep(0.55, 0.42, vUv.x) * smoothstep(0.70, 0.80, vUv.y)); }      // ni sobre el selector rápido, mientras está
+        #endif
         // halación cálida alrededor de las luces
         c += (texture2D(tGlow1, uv).rgb * 0.7 + texture2D(tGlow2, uv).rgb) * vec3(1.0, 0.72, 0.55) * uWarm * (1.0 - 0.3 * disp);
       #endif
@@ -1424,6 +1461,16 @@
           vec3 bk = 0.25 * (texture2D(tDiffuse, b0 + bh).rgb + texture2D(tDiffuse, b0 - bh).rgb + texture2D(tDiffuse, b0 + bh * vec2(1.0, -1.0)).rgb + texture2D(tDiffuse, b0 + bh * vec2(-1.0, 1.0)).rgb);
           c = mix(c, min(bk, 0.020) + gl, bq * 0.65);
         }
+        #ifdef BLOQUES
+          // enlace digital temprano: los bloques que no llegan quedan congelados en el último cuadro bueno, y vuelven de a uno. Cerca de donde
+          // va el auto se pierden menos y vuelven antes
+          if (uGate > 0.01) {
+            vec2 gr = vec2(floor(20.0 * uAspect), 20.0), cl = floor(vUv * gr); float near = exp(-sq(length((vUv - uFocus) * vec2(uAspect, 1.0)) / 0.26));
+            float fz = step(h2(cl + uSeed * 7.0), uGate * (0.68 - 0.48 * near)) * (1.0 - disp);      // siempre queda viva la tercera parte, y casi todo el centro
+            vec2 sb = (floor(uv * gr * 6.0) + 0.5) / (gr * 6.0);
+            c = mix(c, texture2D(tHold, sb).rgb * 0.92 + 0.6 * gl, fz);
+          }
+        #endif
         c *= texture2D(tEye, vec2(0.5)).r;
       #endif
       #ifdef TUBO
@@ -1489,11 +1536,6 @@
       #ifdef FILO
         { vec3 g = max(gl_FragColor.rgb - 0.022, 0.0) * 1.05; float L = dot(g, vec3(0.30, 0.59, 0.11)); g = mix(vec3(L), g, 1.12); g = mix(g, g * g * (3.0 - 2.0 * g), 0.30) * 1.06; gl_FragColor.rgb = max(g, 0.0); }      // negro absoluto
       #endif
-      #ifdef PEZ
-        { float e = length(p / vec2(0.46 * min(uAspect, 1.78), 0.560)); e = mix(e, 0.0, 1.0 - uLive);      // el círculo del lente entra por los costados; con el menú se abre
-          gl_FragColor.rgb *= (1.0 - 0.55 * smoothstep(0.62, 1.0, e)) * (1.0 - smoothstep(0.985, 1.025, e)); }
-      #endif
-
       #ifdef ONBOARD
         { vec3 g = gl_FragColor.rgb; g = mix(vec3(dot(g, vec3(0.30, 0.59, 0.11))), g, 0.78) * vec3(1.03, 1.0, 1.02);
           g = g * 0.965 + vec3(0.020, 0.018, 0.023);
@@ -1547,6 +1589,15 @@
           g = mix(g, vec3(dot(g, vec3(0.30, 0.59, 0.11))), 0.85 * brk * (1.0 - disp)) * (1.0 + 0.10 * uAmtA);      // en el corte se pierde el color, no la luz: nada destella. Lo blando se compensa con ganancia
           g += (h2(floor(gl_FragCoord.xy * vec2(0.5, 1.0)) + fract(floor(uTime * 15.0) * 0.618) * 91.0) - 0.5) * (0.020 * uAmtA + 0.05 * brk) * (1.0 - 0.7 * disp);
         #endif
+        #ifdef MOTOR
+          { float b = 0.5 + 0.5 * sin(vUv.y * uMotor.y - uMotor.x), b2 = 0.5 + 0.5 * sin(vUv.y * uMotor.y * 0.37 + uMotor.x * 0.61);      // interferencia del encendido: bandas anchas y suaves que suben con las vueltas
+            float w = uMotor.z * (1.0 - 0.7 * disp); g *= 1.0 + w * (0.55 * b * b - 0.24 + 0.14 * b2); g += vec3(0.052, 0.038, 0.058) * b * b * (0.6 + 0.4 * b2) * w; }
+        #endif
+        #ifdef TONO
+          { // la croma se desfasa: el color rota despacio y vuelve. El verde y el celeste no entran
+            float Y = dot(g, vec3(0.299, 0.587, 0.114)), I = dot(g, vec3(0.596, -0.274, -0.322)), Q = dot(g, vec3(0.211, -0.523, 0.312)), C = cos(uTono), S = sin(uTono), i2 = I * C - Q * S, q2 = I * S + Q * C;
+            vec3 h = max(vec3(Y + 0.956 * i2 + 0.621 * q2, Y - 0.272 * i2 - 0.647 * q2, Y - 1.106 * i2 + 1.703 * q2), 0.0); h.g = min(h.g, 0.5 * (h.r + h.b)); g = mix(h, g, 0.6 * disp); }
+        #endif
         #ifdef BETACAM
           g = mix(g, g * g * (3.0 - 2.0 * g), 0.22) * vec3(0.95, 0.985, 1.02);      // video de exteriores: más contraste y menos cálido
         #endif
@@ -1591,9 +1642,16 @@
           if (i >= 0.0 && i < 40.0 && r.y > 0.0) { float tall = mod(i, 10.0) < 0.5 ? 0.017 : 0.010, on = step(i, uTele.x * 40.0); o += step(fract(n), 0.34) * step(r.y, tall) * mix(0.20, 0.85, on); }
           vec2 l = p - vec2(hb.x - 0.030 - 0.135, -hb.y + 0.030); float m = l.x / 0.015, j = floor(m);
           if (j >= 0.0 && j < 9.0) { float hit = 1.0 - smoothstep(0.4, 1.0, abs(j - 4.0 - uTele.y * 4.0)); o += (1.0 - smoothstep(0.0024, 0.0024 + px, length(vec2((fract(m) - 0.5) * 0.015, l.y - 0.006)))) * mix(0.25, 1.0, hit); }
-          float tl = step(length(p - vec2(hb.x - 0.028, hb.y - 0.026)), 0.0050);      // la luz de cámara al aire: fija
+          float tl = step(length(p - vec2(hb.x - 0.028, hb.y - 0.026)), 0.0050);     // la luz de cámara al aire: fija
           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.93, 0.91, 0.95), clamp(o, 0.0, 1.0) * 0.72 * uLive); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.42, 0.14), tl * 0.9 * uLive);
         }
+      #endif
+      #ifdef PEZ
+        { float e = length(p / uCirc) * uLive;      // el círculo de la lente; con el menú a la vista se abre. Va al final: lo de afuera es negro, sin señal
+          gl_FragColor.rgb *= (1.0 - 0.55 * smoothstep(0.66, 1.0, e)) * (1.0 - smoothstep(0.985, 1.020, e)); }
+      #endif
+      #ifdef DERIVA
+        gl_FragColor.rgb *= smoothstep(-0.001, 0.003, uv.x) * smoothstep(1.001, 0.997, uv.x);
       #endif
     }`;
 
@@ -1607,6 +1665,7 @@
       uTunnel: { value: 0 }, uFrame: { value: 1 }, uReflex: { value: 0 }, uSway: { value: new THREE.Vector2() },
       uSoft: { value: 1 }, uBleed: { value: 1 }, uWarm: { value: 0 }, uLines: { value: 0 }, uPix: { value: 0 }, uPitch: { value: 3 }, uPersist: { value: 0 }, uGrille: { value: 0 },
       uAmtA: { value: 0 }, uAmtB: { value: 0 }, uTime: { value: 0 }, tStreak: { value: null }, uGate: { value: 0 }, uLive: { value: 1 }, uTele: { value: new THREE.Vector3() },
+      uCirc: { value: new THREE.Vector2(1, 1) }, uTilt: { value: new THREE.Vector2() }, uMotor: { value: new THREE.Vector3(0, 12, 0) }, uPose: { value: new THREE.Vector4(0, 0, 0, 1) }, uTono: { value: 0 }, uSeed: { value: 0 }, uSel: { value: 0 }, tHold: { value: null },
     };
     const mk = (fs, uniforms, defines) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines: defines || {}, depthTest: false, depthWrite: false });
     const mats = {};
@@ -1621,6 +1680,10 @@
         float want = clamp(pow(0.075 / max(s / 60.0, 0.004), uAmt), uLim.x, uLim.y);
         gl_FragColor = vec4(mix(texture2D(tPrev, vec2(0.5)).r, want, uK)); }`,
     { tDiffuse: { value: bloom.renderTargetsVertical[3].texture }, tPrev: { value: null }, uK: { value: 1 }, uAmt: { value: 0.3 }, uLim: { value: new THREE.Vector2(0.72, 1.30) } });
+
+    // último cuadro que llegó bien (enlace digital)
+    const hold = rt(1, 1), holdMat = mk('uniform sampler2D tIn; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(texture2D(tIn, vUv).rgb, 4.0), 1.0); }', { tIn: { value: msRT.texture } });
+    let holdT = 0;
 
     // destello anamórfico: dos pasadas horizontales sobre una copia chica de las luces, la segunda con pasos más largos
     const stk = [rt(1, 1), rt(1, 1)];
@@ -1661,7 +1724,7 @@
     let id = 'limpio', Z = LENTES.limpio, fresh = true, W = 1, H = 1, flip = 0;
     const of = (v, d) => (v === undefined ? d : v), knob = (v) => (typeof v === 'string' ? fx[v] : v);
     const L = {
-      enabled: true, needsSwap: false, clear: false, renderToScreen: false, dt: 0.016, speed: 0, u, live: 1, gate: 0,      // live: 1 manejando, 0 con el menú
+      enabled: true, needsSwap: false, clear: false, renderToScreen: false, dt: 0.016, speed: 0, u, live: 1, gate: 0, sig: 0, rpm: 0, tilt: [0, 0, 0], phase: 0,     // live: 1 manejando, 0 con el menú
       get id() { return id; },
       get opt() { return Z; },
       set(next) {
@@ -1669,7 +1732,8 @@
         if (next === id) return;
         if (Z.lag) { per[0].dispose(); per[1].dispose(); }
         if (Z.streak) { stk[0].dispose(); stk[1].dispose(); }
-        id = next; Z = LENTES[id]; fresh = true; L.fit();
+        if (Z.hold) hold.dispose();
+        id = next; Z = LENTES[id]; fresh = true; L.gate = L.sig = 0; L.fit();
       },
       barrel() {
         if (!Z.curve) return 0;
@@ -1677,11 +1741,12 @@
         return fx[Z.curve] * (k > 1 ? 1 + (k - 1) * L.live : k) * (Z.norm ? 3.56 / (u.uAspect.value * u.uAspect.value + 1) : 1);      // norm: misma curvatura en las esquinas con cualquier formato
       },
       fit() {
+        if (Z.hold) hold.setSize(Math.max(1, Math.round(W / 3)), Math.max(1, Math.round(H / 3)));
         if (Z.lag) for (const t of per) t.setSize(Math.max(1, Math.round(W / 3)), Math.max(1, Math.round(H / 3)));
         if (Z.streak) for (const t of stk) t.setSize(Math.max(1, Math.round(W / (Z.streak > 1 ? 3 : 8))), Math.max(1, Math.round(H / (Z.streak > 1 ? 10 : 4))));
       },
       setSize(w, h) { W = Math.round(w); H = Math.round(h); u.uRes.value.set(W, H, 1 / W, 1 / H); u.uAspect.value = W / H; fresh = true; bloom.setSize(W, H); L.fit(); },
-      dispose() { for (const t of eye.concat(per, stk)) t.dispose(); for (const k in mats) mats[k].dispose(); eyeMat.dispose(); stkMat.dispose(); perMat.dispose(); bloom.dispose(); },
+      dispose() { for (const t of eye.concat(per, stk, hold)) t.dispose(); holdMat.dispose(); for (const k in mats) mats[k].dispose(); eyeMat.dispose(); stkMat.dispose(); perMat.dispose(); bloom.dispose(); },
       render(r, write) {
         runBloom(r);
         const a = flip, b = flip = 1 - flip;
@@ -1703,14 +1768,28 @@
         }
         u.uTime.value = (u.uTime.value + L.dt) % 60;
         u.uAmtA.value = id === 'nocturno' ? fx.grain : id === 'ambar' ? fx.amberDither : id === 'anamorfico' ? 4.5 * fx.flare : of(Z.a, 0);
+        const sw = Z.swing ? Z.swing[0] + (Z.swing[1] - Z.swing[0]) * L.sig : 1, turn = (n) => u.uTime.value * n * Math.PI / 30, live = L.live;      // turn: vueltas por minuto, como en el shader
+        u.uAmtA.value *= sw;
+        if (Z.hold) {                                              // se renueva mientras llega bien; si el corte sigue, cada 0,24 s
+          const lost = Z.gate || Z.loss ? L.gate * live : 0; holdT += L.dt;
+          if (fresh || lost < 0.02 || holdT > 0.24) { if (lost >= 0.02 || holdT > 0.24) u.uSeed.value = (u.uSeed.value + 1) % 97; pass(r, holdMat, hold); holdT = 0; }
+          u.tHold.value = hold.texture;
+        }
+        if (Z.circ) u.uCirc.value.set(Z.circ[0] * Math.min(1, u.uAspect.value / 1.78), Z.circ[1]);
+        { const k = Math.sin(turn(5)), v = Math.abs(k), e = clamp((v - 0.45) / 0.55, 0, 1); u.uTilt.value.set(0.15 * Math.sign(k) * e * e * (3 - 2 * e) * live, (0.006 * Math.sin(turn(9)) + 0.003 * Math.sin(turn(23))) * live); }
+        L.phase = (L.phase + L.dt * (1.6 + 6.5 * L.rpm)) % (200 * Math.PI); u.uMotor.value.set(L.phase, 9 + 30 * L.rpm, (0.50 + 0.50 * L.rpm) * live);
+        { const v = 0.42 * Math.sin(turn(3)) + 0.16 * Math.sin(turn(8)); u.uTono.value = (v > 0 ? v * 0.40 : v) * live; }      // para un lado tira a fucsia: ahí gira menos
+        if (Z.pose === 'helicoptero') {                            // flota y se hamaca; cada tanto el camarógrafo corrige el encuadre
+          const k = Math.sin(turn(4)), c = k * k * k; u.uPose.value.set((0.016 * Math.sin(turn(7)) + 0.014 * c) * live, (0.010 * Math.sin(turn(10) + 1) + 0.008 * c) * live, (0.024 * Math.sin(turn(6)) + 0.007 * Math.sin(turn(17))) * live, 1 - 0.055 * live);
+        } else u.uPose.value.set(L.tilt[0] * live, L.tilt[1] * live, L.tilt[2] * live, 1 - 0.05 * live);
         u.uAmtB.value = Z.blocks ? Z.blocks * fx.onBlocks * clamp(L.speed * 1.4, 0, 1) : id === 'anamorfico' ? fx.edgeBlur : 0;
-        u.uGate.value = Z.gate ? L.gate * L.live : 0; u.uLive.value = L.live;
+        u.uGate.value = Z.gate || Z.loss ? L.gate * L.live : 0; u.uLive.value = L.live;
         fresh = false;
         const k = L.speed;
         u.uBarrel.value = L.barrel();
         u.uStreak.value = fx.streak * k; u.uChroma.value = fx.chroma * k; u.uCA.value = of(Z.ca, 0);
         u.uFrame.value = fx.visorFrame; u.uReflex.value = fx.visorReflex * (L.inside ? 1 : 0.4);
-        u.uSoft.value = fx.retroSoft * of(Z.soft, 1); u.uBleed.value = fx.retroChroma * of(Z.bleed, 1); u.uWarm.value = fx.retroGlow * of(Z.warm, 1); u.uLines.value = fx.retroLines * of(Z.lines, 1); u.uPix.value = fx.retroMask * of(Z.pix, 1); u.uPitch.value = Math.max(3, Math.round(H / 290));
+        u.uSoft.value = fx.retroSoft * (1 + (of(Z.soft, 1) - 1) * sw); u.uBleed.value = fx.retroChroma * (1 + (of(Z.bleed, 1) - 1) * sw); u.uWarm.value = fx.retroGlow * of(Z.warm, 1); u.uLines.value = fx.retroLines * of(Z.lines, 1); u.uPix.value = fx.retroMask * of(Z.pix, 1); u.uPitch.value = Math.max(3, Math.round(H / 290));
         u.uPersist.value = fx.persist * of(Z.persist, 1); u.uGrille.value = fx.mask * of(Z.grille, 1);
         pass(r, mats[id], L.renderToScreen ? null : write);
       },
@@ -2540,7 +2619,15 @@
       const o = plane(quick, 1, 1, m, 940); o.scale.set(QW * QC, QH * QC, 1); qI.push({ o, m });
     }
     const easeOut = (t, d) => { const k = 1 - clamp((t === undefined || t === null ? 9 : t) / d, 0, 1); return k * k * k; };      // 1 al empezar, 0 al llegar: frena largo, no rebota
-    function drawQuick(dt, q, cam, vfov, visor, barrel) {
+    // Las letras se deforman al revés que la lente, vértice por vértice: en la imagen final salen derechas con cualquier filtro
+    const qLens = { value: new THREE.Vector2() };
+    quick.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry = new THREE.PlaneGeometry(1, 1, 24, 6); o.material.uniforms.uQ = qLens;
+      o.material.vertexShader = `uniform vec2 uQ; varying vec2 vUv; void main(){ vUv = uv; vec4 g = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec2 n = g.xy / g.w * vec2(uQ.y, 1.0); g.xy *= (1.0 + uQ.x * dot(n, n)) / (1.0 + uQ.x * (uQ.y * uQ.y + 1.0)); gl_Position = g; }`;
+    });
+    function drawQuick(dt, q, cam, vfov, visor, barrel, circ) {
       const a = q ? clamp(q.a === undefined ? 1 : q.a, 0, 1) : 0;
       quick.visible = a > 0.002; if (!quick.visible) return;
       const S = [q.prevLabel, q.label, q.nextLabel, q.prevValue, q.value, q.nextValue].map((s) => (s === undefined || s === null ? '' : String(s))), key = S.join('|');
@@ -2560,9 +2647,11 @@
         u.uA.value = a * clamp(2 - Math.abs(p), 0, 1) * (L ? 1 : sstep(0.72, 1, swap)) * (S[i] ? 1 : 0);
       }
       qShade.uniforms.uA.value = qKeep.uniforms.uA.value = a;
-      // esquina de arriba a la izquierda de la imagen final, descontando la curvatura de la lente
-      const A = cam.aspect, z = 1 / Math.tan(vfov * Math.PI / 360), b = barrel * 0.25, X = -A * (visor ? 0.76 : 0.86), Y = visor ? 0.66 : 0.80, k = (1 + b * (X * X + Y * Y)) / (1 + b * (A * A + 1));
-      quick.position.set(X * k, Y * k, -z).applyQuaternion(cam.quaternion).add(cam.position); quick.quaternion.copy(cam.quaternion).multiply(qTilt); quick.scale.setScalar(k);
+      // esquina de arriba a la izquierda de la imagen final. Con lente redonda (circ = radios en altos de pantalla), adentro del círculo:
+      // el renglón de arriba a media altura y el borde izquierdo donde el círculo todavía está claro
+      const A = cam.aspect, z = 1 / Math.tan(vfov * Math.PI / 360), m = circ ? clamp(circ[1] / 0.56, 0.86, 1) : 1, X = circ ? -2 * circ[0] * Math.min(1, A / 1.78) * 0.56 : -A * (visor ? 0.76 : 0.86), Y = circ ? circ[1] * 1.02 - 0.10 * m : visor ? 0.66 : 0.80;
+      qLens.value.set(barrel * 0.25, A);
+      quick.position.set(X, Y, -z).applyQuaternion(cam.quaternion).add(cam.position); quick.quaternion.copy(cam.quaternion).multiply(qTilt); quick.scale.setScalar(m);
     }
     const qTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.10);
 
@@ -4370,16 +4459,28 @@
       intro.begin(dt, f, prebuild, () => { renderer.compile(scene, camera); menu3d.warm(); });
       menu3d.lend(intro.lending); menu3d.M.pre = intro.I.on && !intro.I.ready; menu3d.M.fire = intro.I.on ? intro.I.lit : -1;
       menu3d.update(dt, intro.I.on && f.intro ? null : f.menu, camera, vfov, shift, (1 + 0.25 * lens.barrel()) / wide, inset, lens.barrel(), right);
-      menu3d.quick(dt, f.menu || f.intro ? null : f.quick, camera, vfov, inset, lens.barrel());
+      menu3d.quick(dt, f.menu || f.intro ? null : f.quick, camera, vfov, inset, lens.barrel(), lens.opt.circ);
       if (intro.I.on) intro.update(dt, f, camera.aspect, menu3d.nameMatrix(camera, nameM4));
       const calm = 1 - menu3d.amount;                            // con el menú a la vista: sin estrías ni túnel
       lens.dt = dt; lens.inside = cock; lens.speed = fast * calm; lens.u.uTunnel.value = tunnel * calm;
       lens.u.uSway.value.set(-head.z[0] * 1.6 - head.yaw[0] * 0.8, head.y[0] * 1.5 + head.pitch[0] * 1.2);
 
-      if (lens.opt.gate) {                                       // enlace por microondas: se corta un instante al pasar bajo cada aro
-        let past = 1e9; for (const a of arches) if (a.b !== null && s - a.s > -6) past = Math.min(past, s - a.s);
-        const t = (past + 6) / Math.max(st.speed, 25); lens.gate = sstep(0, 0.07, t) * (1 - sstep(0.22, 0.55, t));
+      { // recepción: de qué depende la señal en los filtros que la pierden
+        const Z = lens.opt; let bad = 0, cut = 0;
+        if (Z.gate) {                                            // enlace por microondas: se corta un instante al pasar bajo cada aro
+          let past = 1e9; for (const a of arches) if (a.b !== null && s - a.s > -6) past = Math.min(past, s - a.s);
+          const t = (past + 6) / Math.max(st.speed, 25), k = t / Z.gate; cut = sstep(0, 0.07, t) * (1 - sstep(0.22, 0.55, k));
+        }
+        if (Z.src === 'lateral') bad = sstep(6, 34, Math.abs(ay));      // en recta entra bien; doblando, la antena deja de apuntar
+        else if (Z.src === 'mundo') {                            // hay que ver el cielo: rulos, invertidos, tramos cóncavos y rivales pegados la tapan
+          let near = 1e9; for (const c of f.cars || []) if (c && c.active !== false) near = Math.min(near, Math.hypot(c.s - s, (c.d - d) * 2));
+          bad = Math.max(1 - sstep(-0.15, 0.80, P.Y.y), 0.75 * sstep(0.10, 0.70, Math.abs(bowlAt(s))), 0.55 * (1 - sstep(4, 16, near)));
+        }
+        lens.sig += (bad - lens.sig) * ease(dt, bad > lens.sig ? 0.28 : 0.55);
+        lens.gate = Math.max(cut, Z.loss ? Z.loss * sstep(0.35, 1, lens.sig) : 0);
+        lens.rpm = clamp(S.rpm, 0, 1); lens.tilt[0] = clamp(-head.z[0] * 1.1 - ay * 0.0007, -0.05, 0.05); lens.tilt[1] = clamp(head.y[0] * 1.3 + ax * 0.0006, -0.035, 0.035); lens.tilt[2] = clamp(head.roll[0] * 1.2 - ay * 0.0016, -0.07, 0.07);
       }
+      lens.u.uSel.value = f.quick && !f.menu ? clamp(f.quick.a === undefined ? 1 : f.quick.a, 0, 1) : 0;
       lens.u.uTele.value.set(clamp(st.speed * 3.6 / 420, 0, 1), clamp(ay / 40, -1, 1), clamp(st.brake || 0, 0, 1));
       composer.render(dt);
     };

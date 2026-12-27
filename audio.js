@@ -312,6 +312,90 @@
     },
   });
 
+  // ---------- modos de audio: cómo fue captado o emitido el sonido ----------
+  // Va al final de todo (motor, rivales, viento, pista). La música es de otro archivo: NG.audioFilterInfo(id) le cuenta el modo.
+  // Ninguno agrega soplido ni ruido: la época se dice con la banda, la compresión, la saturación y el temblor de cinta.
+  //  hp, lp      banda que pasa (Hz, 24 dB/oct)         res       resonancias [Hz, dB, Q]
+  //  sat         0..1 saturación blanda                 agc       compresor [umbral dB, relación, ataque s, soltado s]
+  //  wow         variación lenta de velocidad (%)       flutter   la rápida (%)
+  //  ancho       1 = estéreo entero, 0 = mono           fading    dB que se desvanece, lento y sin compás
+  //  estela      0..1 cola que deja cada sonido         nivel     dB de ajuste (medido: todos suenan parecido de fuerte)
+  //  cinta       las vueltas llegan al motor de a tandas de 32 ms: el temblor de un VHS (ver tapeClock)
+  const MODES = {
+    limpio: { name: 'CLEAN', cinta: 0 },
+    cinta: { name: 'VHS', cinta: 1 },
+    tv: { name: 'BROADCAST', fx: 1, cinta: 0, hp: 95, lp: 6200, res: [[260, -2.5, 0.8], [2700, 4, 0.9]], sat: 0.3, agc: [-30, 5, 0.008, 0.38], wow: 0.13, flutter: 0.02, ancho: 0.4, fading: 0, estela: 0, nivel: 3.8 },
+    onboard: { name: 'ONBOARD', fx: 1, cinta: 0, hp: 170, lp: 4600, res: [[470, 7, 3], [1750, 8, 3.5]], sat: 0.85, agc: [-42, 12, 0.03, 0.95], wow: 0, flutter: 0, ancho: 0.12, fading: 0, estela: 0, nivel: 8.6 },
+    boxes: { name: 'PIT MONITOR', fx: 1, cinta: 0, hp: 430, lp: 3600, res: [[950, 6, 1.2], [2300, 3, 2]], sat: 0.45, agc: [-24, 3, 0.01, 0.25], wow: 0, flutter: 0, ancho: 0, fading: 0, estela: 0, nivel: 0.7 },
+    senal: { name: 'SHORTWAVE', fx: 1, cinta: 1, hp: 380, lp: 2300, res: [[1100, -9, 1.6], [700, 3, 1]], sat: 0.6, agc: [-34, 8, 0.02, 0.6], wow: 0.28, flutter: 0.03, ancho: 0, fading: 7, estela: 0, nivel: 6.6 },
+    casco: { name: 'HELMET', fx: 1, cinta: 0, hp: 28, lp: 780, res: [[125, 5, 0.9], [430, 3, 1.4]], sat: 0.12, agc: [-20, 2, 0.02, 0.3], wow: 0, flutter: 0, ancho: 0.65, fading: 0, estela: 0, nivel: 2.2 },
+    fosforo: { name: 'AFTERGLOW', fx: 1, cinta: 0, hp: 60, lp: 7800, res: [[340, 2.5, 0.8], [3000, -3, 0.8]], sat: 0.2, agc: [-22, 2.5, 0.02, 0.4], wow: 0.06, flutter: 0, ancho: 1, fading: 0, estela: 0.45, nivel: -1 },
+  };
+  // MATCH IMAGE: qué modo le toca a cada filtro de imagen. Weak Signal va con VHS porque esa junta es la que le gustó a Tom.
+  const MATCH = {
+    limpio: 'limpio', filo: 'limpio', anamorfico: 'limpio', amplio: 'limpio',
+    betacam: 'cinta', senal: 'cinta',
+    retro: 'tv', vivo: 'tv', kinescopio: 'tv', tubo: 'tv',
+    onboard: 'onboard', pez: 'onboard', nocturno: 'onboard',
+    monitor: 'boxes', ambar: 'boxes',
+    microondas: 'senal', casco: 'casco',
+    fosforo: 'fosforo', estela: 'fosforo', radar: 'fosforo', vectorial: 'fosforo',
+    // hijos de Weak Signal, de Microwave Link y de Fisheye
+    fantasma: 'cinta', deriva: 'cinta', lateral: 'cinta', encendido: 'cinta',
+    visual: 'senal', bloques: 'senal', helicoptero: 'senal', malenlace: 'senal',
+    mirilla: 'onboard', cabeza: 'onboard',
+    // combinaciones: manda la señal, que es lo que más se oye (SHORTWAVE ya trae el temblor de cinta adentro)
+    pezdebil: 'cinta', pezenlace: 'senal', limite: 'senal',
+  };
+  // Filtro de imagen que todavía no está en la lista: se deduce la familia por el id o el nombre. La señal va antes que el lente.
+  const FAMILY = [
+    [/enlace|link|microond|microwave|helic/, 'senal'],
+    [/se[nñ]al|signal|debil|weak|vhs|cinta|tape|betacam/, 'cinta'],
+    [/pez|fish|ojo|onboard|bordo|mirilla/, 'onboard'],
+    [/fosforo|phosphor|radar|vector|decay/, 'fosforo'],
+    [/monitor|ambar|amber/, 'boxes'],
+    [/casco|helmet/, 'casco'],
+    [/broadcast|retro|kine|tubo|tube/, 'tv'],
+  ];
+  function matchImage(id) {
+    if (Object.prototype.hasOwnProperty.call(MATCH, id)) return MATCH[id];
+    const f = Array.isArray(NG.FILTERS) ? NG.FILTERS.find((x) => x && x.id === id) : null;
+    const s = (id + ' ' + ((f && (f.name || f.nombre)) || '')).toLowerCase();
+    const hit = FAMILY.find((q) => q[0].test(s));
+    return (MATCH[id] = hit ? hit[1] : 'limpio'); // se deduce una sola vez
+  }
+  NG.AUDIO_FILTERS = [{ id: 'auto', name: 'MATCH IMAGE' }].concat(Object.keys(MODES).map((id) => ({ id, name: MODES[id].name })));
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  let lastImage = 'limpio';
+  function modeOf(filter, image) {
+    if (typeof image === 'string') lastImage = image;
+    if (typeof filter === 'string' && own(MODES, filter)) return filter;
+    return matchImage(lastImage); // 'auto', vacío o desconocido
+  }
+  NG.audioFilterInfo = (id, image) => {
+    const k = modeOf(id, image);
+    const m = MODES[k];
+    return {
+      id: k, name: m.name, banda: m.fx ? [m.hp, m.lp] : [20, 20000], resonancias: m.fx ? m.res.map((r) => r.slice()) : [],
+      wow: m.wow || 0, wowHz: 0.55, flutter: m.flutter || 0, flutterHz: 6.3, cinta: !!m.cinta, saturacion: m.sat || 0,
+      compresion: m.fx ? m.agc.slice() : null, mono: m.fx ? 1 - m.ancho : 0, fading: m.fading || 0, estela: m.estela || 0,
+    };
+  };
+  // El temblor de cinta. Salió de casualidad: con un búfer de 32 ms los cuadros caían amontonados en cada tanda, y las vueltas
+  // llegaban al motor a los tirones. Acá se imita ese reloj con números fijos, así no depende de la máquina.
+  const TAPE = 0.032;
+  const TAPE_J = 0.004; // cada tanda cae un poco antes o después, como caían
+  const tapeAt = (k) => {
+    const h = Math.sin(k * 12.9898) * 43758.5453;
+    return k * TAPE + TAPE_J * (2 * (h - Math.floor(h)) - 1);
+  };
+  const tapeClock = (t) => {
+    let k = Math.floor(t / TAPE);
+    if (t < tapeAt(k)) k--;
+    else if (t >= tapeAt(k + 1)) k++;
+    return k * TAPE + TAPE_J + clamp(2.6 * (t - tapeAt(k)), 0, TAPE);
+  };
+
   // vueltas de la física -> vueltas acústicas (exponencial: cada rpm sube lo mismo en octavas)
   const AC_LO = 3500;
   const AC_OCT = Math.log(19000 / AC_LO);
@@ -1941,7 +2025,124 @@
     comp.ratio.value = 3;
     comp.attack.value = 0.006;
     comp.release.value = 0.22;
-    comp.connect(volume);
+    const dry = gain(1, volume); // CLEAN y VHS pasan por acá, intactos
+    comp.connect(dry);
+    // ----- modo de audio: banda -> saturación -> resonancias -> compresor -> velocidad -> ancho -> desvanecimiento -----
+    const wet = gain(0, volume);
+    const fxOut = gain(1, wet);
+    const FX = (() => {
+      const sm = ctx.createChannelMerger(2); // ancho: cada lado = medio ± lado·ancho
+      sm.connect(fxOut);
+      const sp = ctx.createChannelSplitter(2);
+      const same = [gain(1, null), gain(1, null)];
+      const cross = [gain(0, null), gain(0, null)];
+      for (let c = 0; c < 2; c++) {
+        sp.connect(same[c], c);
+        sp.connect(cross[c], c);
+        same[c].connect(sm, 0, c);
+        cross[c].connect(sm, 0, 1 - c);
+      }
+      const reel = ctx.createDelay(0.05);
+      reel.delayTime.value = 0.008;
+      reel.connect(sp);
+      const wowG = gain(0, reel.delayTime);
+      const fluG = gain(0, reel.delayTime);
+      osc('sine', 0.55, wowG);
+      osc('sine', 6.3, fluG);
+      const agc = ctx.createDynamicsCompressor();
+      agc.knee.value = 14;
+      agc.connect(reel);
+      const r2 = filter('peaking', 2000, 1, agc, 0);
+      const r1 = filter('peaking', 500, 1, r2, 0);
+      const lpB = filter('lowpass', 8000, 2.3, r1); // Q en dB: entre los dos, Butterworth de 4 polos
+      const lpA = filter('lowpass', 8000, -5.3, lpB);
+      const post = gain(1, lpA);
+      const sh = ctx.createWaveShaper();
+      sh.curve = curve((v) => (Math.tanh(3 * v + 0.25) - Math.tanh(0.25)) / 3);
+      sh.oversample = '2x';
+      const hpC = filter('highpass', 25, 0, post); // lo grave que inventa la saturación también queda fuera de la banda
+      sh.connect(hpC);
+      const pre = gain(1, sh);
+      const hpB = filter('highpass', 60, 2.3, pre);
+      const hpA = filter('highpass', 60, -5.3, hpB);
+      return { in: hpA, hpA, hpB, hpC, pre, post, sh, lpA, lpB, r1, r2, agc, wowG, fluG, same, cross, reel };
+    })();
+    let tail = null; // cola de AFTERGLOW: se arma la primera vez que hace falta
+    let mode = null, M = MODES.limpio, fxOn = false, fxOff = 0, tailOn = false, fadeV = 0, fadeT = 0, fadeW = 0, selV = 0;
+    function mkTail() {
+      const n = Math.floor(ctx.sampleRate * 1.5);
+      const ir = ctx.createBuffer(2, n, ctx.sampleRate);
+      const rr = rng(777);
+      for (let c = 0; c < 2; c++) {
+        const d = ir.getChannelData(c);
+        let a = 0, b = 0, e = 0;
+        for (let i = 0; i < n; i++) {
+          const t = i / ctx.sampleRate;
+          const k = 0.32 * Math.exp(-t / 0.5) + 0.03; // se apaga de arriba para abajo, como un fósforo
+          a += (rr() * 2 - 1 - a) * k;
+          b += (a - b) * k;
+          d[i] = b * Math.min(1, t / 0.05) * Math.exp(-t / 0.36) * Math.min(1, (1.5 - t) / 0.25);
+          e += d[i] * d[i];
+        }
+        for (let i = 0; i < n; i++) d[i] /= Math.sqrt(e);
+      }
+      const conv = ctx.createConvolver();
+      conv.normalize = false;
+      conv.buffer = ir;
+      const g = gain(0, FX.agc);
+      conv.connect(g);
+      return { conv, g };
+    }
+    function setMode(id, dt, t) {
+      if (id !== mode) {
+        const first = mode === null;
+        mode = id;
+        M = MODES[id];
+        const tc = first ? 0.004 : 0.1; // ~0.3 s
+        if (M.fx) {
+          if (!fxOn) { comp.connect(FX.in); fxOn = true; }
+          fxOff = 0;
+          // si venía apagado, los filtros ya están en su lugar cuando aparece
+          for (const [p, v] of [
+            [FX.hpA.frequency, M.hp], [FX.hpB.frequency, M.hp], [FX.hpC.frequency, 0.7 * M.hp], [FX.lpA.frequency, M.lp], [FX.lpB.frequency, M.lp],
+            [FX.r1.frequency, M.res[0][0]], [FX.r1.gain, M.res[0][1]], [FX.r1.Q, M.res[0][2]],
+            [FX.r2.frequency, M.res[1][0]], [FX.r2.gain, M.res[1][1]], [FX.r2.Q, M.res[1][2]],
+            [FX.agc.threshold, M.agc[0]], [FX.agc.ratio, M.agc[1]], [FX.agc.attack, M.agc[2]], [FX.agc.release, M.agc[3]],
+            [FX.pre.gain, 0.35 + 2.4 * M.sat], [FX.post.gain, 1 / (0.35 + 1.5 * M.sat)],
+            [FX.wowG.gain, M.wow / 100 / (2 * Math.PI * 0.55)], [FX.fluG.gain, M.flutter / 100 / (2 * Math.PI * 6.3)],
+            [FX.same[0].gain, 0.5 + 0.5 * M.ancho], [FX.same[1].gain, 0.5 + 0.5 * M.ancho],
+            [FX.cross[0].gain, 0.5 - 0.5 * M.ancho], [FX.cross[1].gain, 0.5 - 0.5 * M.ancho],
+          ]) set(p, v, t, tc);
+        } else if (fxOn) fxOff = t + 1.5;
+        set(dry.gain, M.fx ? 0 : 1, t, tc);
+        set(wet.gain, M.fx ? Math.pow(10, M.nivel / 20) : 0, t, tc);
+      }
+      if (fxOff > 0 && t > fxOff) { // apagado del todo: no gasta
+        comp.disconnect(FX.in);
+        if (tailOn) { tailOn = false; FX.post.disconnect(tail.conv); }
+        fxOn = false;
+        fxOff = 0;
+      }
+      if (!fxOn) return;
+      const st = NG.AUDIO_STATS;
+      const wantTail = M.fx && M.estela > 0 && !(st && st.calidad < 3); // si la máquina va justa, la cola es lo primero que se va
+      if (wantTail && !tailOn) {
+        if (!tail) tail = mkTail();
+        FX.post.connect(tail.conv);
+        tailOn = true;
+      }
+      if (tail) set(tail.g.gain, wantTail ? M.estela : 0, t, 0.15);
+      // desvanecimiento de onda corta: un paseo lento, sin compás; y un hueco de fase que barre la banda
+      const fd = M.fading || 0;
+      if (fd > 0) {
+        fadeW -= dt;
+        if (fadeW <= 0) { fadeW = 1.2 + 3 * rand(); fadeT = rand(); }
+        fadeV += (fadeT - fadeV) * (1 - Math.exp(-dt / 0.9));
+        selV += (2 * rand() - 1 - selV) * (1 - Math.exp(-dt / 2.5));
+        set(fxOut.gain, Math.pow(10, (-fd * fadeV) / 20), t, 0.2);
+        set(FX.r1.frequency, M.res[0][0] * Math.pow(2, clamp(6 * selV, -0.9, 0.9) + 0.5 * (fadeV - 0.5)), t, 0.4);
+      } else set(fxOut.gain, 1, t, 0.15);
+    }
     const dull = filter('highshelf', 1700, 0.7, comp, 0); // en la banquina todo se apaga un poco
     const bus = gain(0.85, dull);
     const rest = gain(opts.solo === 'engine' ? 0 : 1, bus); // todo lo que no es motor propio
@@ -2609,6 +2810,7 @@
 
     function update(a, dt, t) {
       dt = clamp(num(dt, 1 / 60), 0, 0.1);
+      setMode(modeOf(a.filter, a.imageFilter), dt, t);
       const rpmMax = Math.max(6000, num(a.rpmMax, 12500));
       const rpm = clamp(num(a.rpm, 4000), 2500, rpmMax + 300);
       const thr = clamp(num(a.throttle, 0), 0, 1);
@@ -2796,6 +2998,8 @@
     let paused = false;
     let vol = 0.7;
     let timer = 0;
+    let lead = NaN; // reloj del audio menos reloj del monitor
+    let last = 0;
 
     let cold = false; // calentando: el contexto espera quieto, así no arranca debiendo sonido (eran 2 s de cortes)
     function warm() {
@@ -2860,7 +3064,16 @@
       },
       frame(dt, a) {
         if (!graph || paused || !a || ctx.state !== 'running') return;
-        graph.update(a, dt, ctx.currentTime);
+        // Con un búfer de 32 ms el reloj del audio avanza a saltos: si se agenda "ahora", dos cuadros caen juntos y el
+        // siguiente llega tarde. Se agenda contra un reloj parejo, el del monitor, corrido para no caer nunca en el pasado.
+        const w = performance.now() / 1000;
+        const c = ctx.currentTime;
+        if (!(Math.abs(c - w - lead) < 0.15)) lead = c - w; // primera vez, o vuelve de una pausa
+        lead = Math.max(c - w, lead - 0.0002 * clamp(num(dt, 0), 0, 0.1));
+        let t = w + lead;
+        if (MODES[modeOf(a.filter, a.imageFilter)].cinta) t = tapeClock(t);
+        last = t < last && last - t < 0.1 ? last : t;
+        graph.update(a, dt, Math.max(c, last));
       },
     };
   };

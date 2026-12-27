@@ -14,7 +14,7 @@
   const DEG = Math.PI / 180;
   const HOLD_MS = 400;
   const DEFAULTS = { auto: false, rangeDeg: 360, ffbGain: 0.5, volume: 0.6, music: 0.5, fov: 62, ffbInvert: false, rivals: 0.86, density: 24, speedFx: true,
-    filter: 'retro', nextCarBtn: -1, v: 2 };      // nextCarBtn: botón del volante para pasar de auto (-1 = ninguno) · v: versión de los ajustes
+    filter: 'retro', audioFilter: 'auto', nextCarBtn: -1, v: 2 };      // nextCarBtn: botón del volante para pasar de auto (-1 = ninguno) · v: versión de los ajustes
   const CAPTURE_MS = 10000;                     // cuánto espera el botón a asignar
   const STRONG_WHEEL = /g923|g920|g29|driving force|wheel/i;
   const WEAK_WHEEL = /logitech|046d/i;
@@ -68,7 +68,7 @@
 .ng-strip .ng-snd{background-color:var(--orange);background-image:var(--grid);background-size:var(--p) var(--p);color:var(--night);
   clip-path:inset(0 0 0 0);transition:clip-path .4s cubic-bezier(.4,0,.2,1)}
 .ng-strip .ng-snd.off{clip-path:inset(0 0 0 100%)}
-.ng-list{top:calc(var(--p)*61);width:calc(var(--p)*250);outline:none}
+.ng-list{top:calc(var(--p)*61);width:calc(var(--p)*250);outline:none;overflow:hidden;scroll-behavior:smooth}
 .ng-bg,.ng-hi,.ng-item{position:absolute;left:0;top:0;width:100%;display:flex;gap:calc(var(--p)*1);white-space:nowrap}
 .ng-c1,.ng-c2,.ng-c3{flex:none;box-sizing:border-box;height:100%;padding-left:calc(var(--p)*5);overflow:hidden}
 .ng-c1{width:calc(var(--p)*20)}
@@ -181,6 +181,7 @@
     // v2: el filtro pasa a ser Broadcast '89 una sola vez; desde ahí manda lo que se elija
     const migrated = o.v >= 2;
     if (migrated && typeof o.filter === 'string') s.filter = o.filter;
+    if (typeof o.audioFilter === 'string') s.audioFilter = o.audioFilter;      // se valida contra NG.AUDIO_FILTERS
     if (Number.isInteger(o.nextCarBtn) && o.nextCarBtn >= 0) s.nextCarBtn = o.nextCarBtn;
     if (typeof o.speedFx === 'boolean') s.speedFx = o.speedFx;
     if (typeof o.body === 'string') s.body = o.body;   // se valida contra NG.BODIES al armar el menú
@@ -548,7 +549,10 @@
 
     // carrocerías y filtros los define render.js; si lo guardado ya no existe, cae en el default
     function checkLists() {
-      const b = NG.BODIES, f = NG.FILTERS;
+      const b = NG.BODIES, f = NG.FILTERS, s = NG.AUDIO_FILTERS;
+      if (Array.isArray(s) && s.length && !s.some((x) => x.id === settings.audioFilter)) {
+        settings.audioFilter = (s.find((x) => x.id === DEFAULTS.audioFilter) || s[0]).id;
+      }
       if (!Array.isArray(b) || !b.length) delete settings.body;
       else if (!b.some((x) => x.id === settings.body)) settings.body = b[0].id;
       if (Array.isArray(f) && f.length && !f.some((x) => x.id === settings.filter)) {
@@ -581,6 +585,8 @@
       L.push(slide('image', 'fov', 'Field of view', 40, 90, 1, 1, '°'));
       L.push(slide('sound', 'volume', 'Volume', 0, 100, 5, 100, ' %'));
       L.push(slide('sound', 'music', 'Music', 0, 100, 5, 100, ' %'));
+      const sounds = NG.AUDIO_FILTERS;
+      if (Array.isArray(sounds) && sounds.length) L.push(pick('sound', 'audioFilter', 'Mode', sounds.map((x) => [nameOf(x), x.id])));
       L.push(slide('wheel', 'ffbGain', 'Force', 0, 100, 5, 100, ' %'));
       L.push(pick('wheel', 'ffbInvert', 'Invert force', [['Off', false], ['On', true]], () => 'only if it pulls the wrong way'));
       L.push(pick('wheel', 'rangeDeg', 'Rotation', [['360°', 360], ['540°', 540], ['900°', 900]], () => 'lock to lock'));
@@ -636,7 +642,7 @@
     }
 
     // en la torre no se ve la sección: estos llevan un nombre que se entiende solo
-    const TOWER = { rivals: 'Rival level', density: 'Rival count', ffbGain: 'Wheel force', rangeDeg: 'Wheel rotation',
+    const TOWER = { audioFilter: 'Sound mode', rivals: 'Rival level', density: 'Rival count', ffbGain: 'Wheel force', rangeDeg: 'Wheel rotation',
       calibrate: 'Calibrate wheel' };
 
     // renglón de tres celdas: número, nombre y (si es un ajuste) valor
@@ -723,7 +729,17 @@
     function syncLower() {
       const it = items[fi];
       if (ui.lowVal) { const t = valueText(it); put(ui.lowVal, t, t.length > 15 ? 1 : 2); }
-      if (ui.lowOpts) { const n = optIndex(it); ui.lowOpts.forEach((o, i) => o.classList.toggle('on', i === n)); }
+      if (ui.lowOpts) {
+        const n = optIndex(it), w = it.options.map((o) => (NG.PIX ? NG.PIX.small.measure(o[0], 1) : o[0].length * 6) + 4);
+        // si no entran todas, las que quepan alrededor de la elegida
+        let a = Math.max(0, n), b = a, sum = w[a];
+        for (let more = true; more;) {
+          more = false;
+          if (b + 1 < w.length && sum + w[b + 1] <= 242) { sum += w[++b]; more = true; }
+          if (a > 0 && sum + w[a - 1] <= 242) { sum += w[--a]; more = true; }
+        }
+        ui.lowOpts.forEach((o, i) => { o.classList.toggle('on', i === n); o.style.display = i < a || i > b ? 'none' : ''; });
+      }
       if (ui.lowFill) ui.lowFill.style.width = ((settings[it.id] * it.scale - it.min) / (it.max - it.min)) * 100 + '%';
       if (ui.lowNote) put(ui.lowNote, it.note(), 1, true);
     }
@@ -754,7 +770,7 @@
       const n = items.length, groups = items.filter((it, i) => i && it.sec !== items[i - 1].sec).length;
       const room = H - 61 - foot - Math.round(ui.low.offsetHeight / P) - 3;
       const gap = room >= n * 14 + groups * 2 ? 2 : 1;
-      const pitch = clamp(Math.floor((room - groups * gap) / n), 12, 17), h = pitch - 1;
+      const pitch = clamp(Math.floor((room - groups * gap) / n), 13, 17), h = pitch - 1;      // menos de 13 corta las letras: ahí la lista se desplaza
       ui.list.style.setProperty('--top', Math.max(0, Math.floor((h - 9) / 2) - 3) * P + 'px');
       let y = 0;
       items.forEach((it, i) => {
@@ -763,7 +779,7 @@
         for (const r of [it.bg, it.row]) { r.style.height = h * P + 'px'; r.style.top = it.y + 'px'; }
         y += pitch;
       });
-      ui.list.style.height = y * P + 'px';
+      ui.list.style.height = Math.min(y, room) * P + 'px';
       ui.hi.style.height = h * P + 'px';
       cut(ui.pkg);
       place();
@@ -773,6 +789,7 @@
       api.menuFocus = f.id;
       if (!ui.hi) return;
       ui.hi.style.transform = 'translateY(' + f.y + 'px)';
+      ui.list.scrollTop = f.y - ui.list.clientHeight / 2;      // si no entran todas, la enfocada queda al medio
       ui.hi.classList.toggle('wide', !!f.run && !f.text);
       for (const it of items) {
         it.row.classList.toggle('on', it === f);
@@ -1432,7 +1449,7 @@
 
     function dialWait(a, now) {      // más girado o más tiempo = más rápido
       const it = items[fi], x = clamp((a - DIAL_ON) / 90, 0, 1);
-      if (it.options) return lerp(650, 330, x);
+      if (it.options) return it.options.length > 8 ? lerp(450, 150, x) : lerp(650, 330, x);      // las listas largas, más ágiles
       const t = clamp((now - dial.t0 - 500) / 2000, 0, 1);
       return lerp(180, it.step === 1 ? 35 : 80, clamp(x + t * 0.6, 0, 1));
     }

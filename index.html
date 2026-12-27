@@ -370,6 +370,7 @@ function tick(now) {
     aud.rpm = st.rpm; aud.throttle = st.throttle; aud.speed = st.speed; aud.slip = slip;
     aud.offTrack = Math.abs(proj.d) > (track.halfW ? track.halfW(proj.s) : track.halfWidth) + 0.4 && st.speed > 3;
     aud.shift = st.gear !== marchaPrev; aud.impact = golpe; aud.body = input.settings.body; aud.cam = CAMS[camIdx];
+    aud.filter = input.settings.audioFilter || 'auto'; aud.imageFilter = input.settings.filter || 'retro';   // modo de audio (o el que sigue a la imagen)
     audio.frame(dt, aud);
   }
   marchaPrev = st.gear;
