@@ -455,6 +455,8 @@
     let vol = 0; // volumen suavizado
     let entra = 1; // cuánto entró la música debajo de la apertura
     let volM = 0; // vol × entra: el de todo lo que no es la apertura
+    let garage = false; // en el garage, silencio
+    let gz = 1, gar = 1; // recorrido del fundido del garage (0 = callada) y la ganancia que le toca
     let dr = 0; // manejando, suavizado
     let luz = 0.5, cCoro = 1, cCri = 1;
 
@@ -1112,6 +1114,14 @@
       if (m.par) Object.assign(P, m.par);
       if (m.acorde) acorde(m.acorde);
       if (m.intro) abrir(m.intro, m.cima);
+      if (m.garage !== undefined) {
+        garage = m.garage;
+        if (m.ya) gz = gar = garage ? 0 : 1; // todavía no sonaba nada
+        if (!garage) { // que la vuelta sea solo el lugar que aparece: sin destellos ni grandes aperturas encima
+          abrirEn = Math.max(abrirEn, 12);
+          tDe = Math.max(tDe, 10);
+        }
+      }
       if (m.ui) ui(m.ui, m.dir);
     }
 
@@ -1119,7 +1129,11 @@
     function bloque(L, R, o0) {
       dL.fill(0); dR.fill(0); eL.fill(0); eR.fill(0);
       uL.fill(0); uR.fill(0); vL.fill(0); vR.fill(0);
-      vol += (P.vol - vol) * cVol;
+      // garage: baja en 1,2 s, con cola y todo; ya callada, deja de generar. Vuelve en 8 s
+      gz = cl(gz + (garage ? -dt / 1.2 : dt / 8), 0, 1);
+      const gar0 = gar;
+      gar = Math.pow(ss(gz), 1.5);
+      vol += ((garage && !gz ? 0 : P.vol) - vol) * cVol;
       dr += (P.driving - dr) * cDr;
       if (ac) {
         edad += dt;
@@ -1189,7 +1203,8 @@
         sbL[sw] = l;
         sbR[sw] = r;
         sw = (sw + 1) & SM;
-        const y = (dL[j] + uL[j]) * 0.62 + l * revG * 0.62, z = (dR[j] + uR[j]) * 0.62 + r * revG * 0.62;
+        const gg = gar0 + ((gar - gar0) * j) / B; // los sonidos de menú, secos, se oyen igual
+        const y = (uL[j] + (dL[j] + l * revG) * gg) * 0.62, z = (uR[j] + (dR[j] + r * revG) * gg) * 0.62;
         hx += (y - hx) * 0.0055; hy += (z - hy) * 0.0055; // ~28 Hz
         ix_ = y - hx; iy = z - hy;
         L[o0 + j] = tope(ix_);
@@ -1306,6 +1321,7 @@
     let awake = false;
     let uiHasta = 0; // con la música apagada, hasta cuándo queda despierta por un sonido de menú
     let uiPend = null;
+    let enGarage = false;
     let introPend = null; // { dur, t }: pedida antes de que el sonido estuviera listo
     let sleepT = 0;
     let acc = 0;
@@ -1375,6 +1391,7 @@
       n.node.connect(fader);
       nodo = n;
       nodo.post({ par: parametros(st, vol) });
+      if (enGarage) nodo.post({ garage: true, ya: true });
       acordar();
       if (uiPend && !introPend && ahora() - uiPend.t < 1500) nodo.post(uiPend.m);
       uiPend = null;
@@ -1414,6 +1431,15 @@
         if (p === paused) return;
         paused = p;
         refresh();
+      },
+      // true: la música se va en 1,2 s y queda en silencio total. false: vuelve sola en 8 s. Se queda como se la dejó:
+      // si del garage se vuelve al menú, también hay que llamar a garage(false). Llamarla repetida no hace nada
+      garage(si) {
+        si = !!si;
+        if (si === enGarage) return;
+        enGarage = si;
+        if (si) introPend = null;
+        if (nodo) nodo.post({ garage: si });
       },
       // dur: s que tarda la imagen en llegar al menú. Se puede llamar antes de que el contexto arranque
       intro(dur) {

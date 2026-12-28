@@ -60,6 +60,7 @@
   const CTHR = 53.5, CTHR_MIN = 48.5, CSEP_M = 144, CHZN_M = 4500; // no pisarse (con margen por submuestreo de 8 m)
   // trazada / velocidad
   const STEP = 64, AHEAD_M = 600, SETTLE_M = 420;
+  const START_M = 1050;         // recta de largada: garage + túnel de salida + incorporación (ver pista-garage.md)
   const EPS1 = 0.0003, EPS0 = 2e-7, LINE_PIN = 0.02;
 
   function mulberry32(a) {
@@ -79,7 +80,31 @@
   const FACET = 0, BODY = 1, KEEP = 2;
   const ESC_THR = [CTHR, CTHR_MIN, 42, 34, 24, 12];
 
+  // La pista que ve el juego es una fachada fija sobre una pista interna (makeTrack): track.restart() cambia la de
+  // adentro por una recién creada con las mismas opciones y otra semilla, y la instancia de afuera sigue siendo la misma.
   NG.createTrack = function createTrack(opts) {
+    const o = Object.assign({}, opts || {});
+    o.seed = (o.seed === undefined ? 1234 : o.seed) >>> 0;
+    let cur = makeTrack(o), gen = 0;
+    const face = {};
+    const fwd = key => (a, b, c, d) => cur[key](a, b, c, d);
+    for (const key of Object.keys(cur)) {
+      if (typeof cur[key] === 'function') face[key] = fwd(key);
+      else Object.defineProperty(face, key, { enumerable: true, get: () => cur[key] });
+    }
+    Object.defineProperty(face, 'gen', { enumerable: true, get: () => gen });      // cuántas veces se reinició: TODO cambió
+    // Vuelve al estado de una pista recién creada (garage en espera si garageHold, sin zonas, sin puerta) con una
+    // semilla nueva derivada de la anterior: queda idéntica a createTrack({ ...opciones, seed: track.seed }).
+    face.restart = function restart() {
+      o.seed = NG.nextTrackSeed(o.seed);
+      cur = makeTrack(o); gen++;
+      return face;
+    };
+    return face;
+  };
+  NG.nextTrackSeed = seed => ((Math.imul((seed >>> 0) ^ 0x9E3779B9, 0x85EBCA6B) >>> 0) + 0x632BE5AB) >>> 0;
+
+  function makeTrack(opts) {
     opts = opts || {};
     const seed = (opts.seed === undefined ? 1234 : opts.seed) >>> 0;
     const ds = opts.ds || 2;
@@ -652,6 +677,7 @@
     // ¿Se ve el eje en kt (a TGT_H de la superficie) desde el ojo en (ke, dE, EYE_H)? Lo tapa cualquier sección de
     // la cinta entre ambos que el rayo cruce por debajo de la superficie dentro del ancho (|d| < VIS_HALF).
     let eyeH = EYE_H, tgtH = TGT_H, latPad = 0, bowlK = 1;
+    let rayRam = null;          // ramal candidato que cuenta como parte de la cinta al tirar rayos (ver 6)
     function rayClear(ke, dE, kt, st, near) {
       let i = ke & mask;
       const eh = eyeH + (dE === 0 ? 0 : secH(BW[i], HW[i], dE));       // el ojo va sobre la superficie cóncava
@@ -669,9 +695,13 @@
         if (t <= 0 || t >= 1) continue;
         const qx = t * dx - wx, qy = t * dy - wy, qz = t * dz - wz;
         const hh = qx * UX[i] + qy * UY[i] + qz * UZ[i], b = BW[i];
-        if (b === 0 ? hh >= -0.02 : hh >= b * 4) continue;      // (ni la pared de la sección más cóncava llega ahí)
+        if (b === 0 ? hh >= -0.02 : hh >= b * (rayRam === null ? 4 : 9)) continue;      // (ni la pared de la sección más cóncava llega ahí)
         if (hh < -40) continue;
         const lat = qx * RX[i] + qy * RY[i] + qz * RZ[i], lim = HW[i] + RUNOFF + latPad;
+        if (rayRam !== null && m > rayRam.k0 && m < rayRam.kF) {           // con un ramal al costado la cinta es más ancha de ese lado
+          const ext = HW[i] + R_WALL1 + ramJ(rayRam, m);
+          if (rayRam.side > 0 ? lat >= ext || lat <= -lim : lat >= lim || lat <= -ext) continue;
+        } else
         if (lat >= lim || lat <= -lim) continue;
         if (b === 0 || hh < secH(b, HW[i], lat) * bowlK - 0.02) return false;
       }
@@ -1149,12 +1179,12 @@
       const k0 = k3;
       ensureLine(k0 + LOOKN + 8);
       if (!started) {
-        // primeros ~600 m: planos y rectos
+        // la recta de largada: plana y recta
         started = true;
         save(S0);
         CQX[0] = px; CQY[0] = py; CQZ[0] = pz;
         nSt = 0; progN = 0; progBase = 0; progEvent = 0; progCeil = 0;
-        facet(NS(600), 0, 0, 0);
+        facet(NS(START_M), 0, 0, 0);
         simulate(false);
         accept(M_LEVEL);
         return;
@@ -1540,7 +1570,7 @@
     const ZN = 256, zones = [];
     for (let i = 0; i < ZN; i++) zones.push({ i: -1, kBrake: 0, kTurn: 0, kApex: 0, kExit: 0, sBrake: 0, sTurn: 0, sApex: 0, sExit: 0, dir: 0,
       grade: 0, vIn: 0, vApex: 0, loss: 0, dist: 0, time: 0, seen: 0, score: 0, flags: 0, motivo: '' });
-    let zCount = 0, zPrevApex = -1e9, zHint = 0;
+    let zCount = 0, zPrevApex = -1e9, zHint = 0, zOffK = 0;   // zOffK: corrimiento público de las zonas (garageHold)
     const Z_NARROW = 1, Z_CHAIN = 2, Z_CREST = 4, Z_DOWN = 8, Z_CAMBER = 16, Z_BLIND = 32, Z_LIFT = 64;
     function carPass() {
       const top = vDone;
@@ -1574,6 +1604,7 @@
       }
       cBack = cFwd = nb;
       scanZones();
+      if (RAM) planRamales();
     }
     function scanZones() {
       // un mínimo local de vref es un vértice; la frenada empieza donde vref empezó a bajar
@@ -1634,8 +1665,8 @@
         if (seen > 3) seen = 3;
         if (seen < 2.4) { flags |= Z_BLIND; score += 0.1; }
         const z = zones[zCount & (ZN - 1)];
-        z.i = zCount; z.kBrake = kb; z.kTurn = kt; z.kApex = ka; z.kExit = kx;
-        z.sBrake = kb * ds; z.sTurn = kt * ds; z.sApex = ka * ds; z.sExit = kx * ds;
+        z.i = zCount; z.kBrake = kb + zOffK; z.kTurn = kt + zOffK; z.kApex = ka + zOffK; z.kExit = kx + zOffK;
+        z.sBrake = z.kBrake * ds; z.sTurn = z.kTurn * ds; z.sApex = z.kApex * ds; z.sExit = z.kExit * ds;
         z.dir = dir; z.vIn = vi; z.vApex = va; z.loss = loss; z.dist = dist; z.time = time; z.seen = seen; z.score = score; z.flags = flags;
         if (!hard) flags |= Z_LIFT;
         z.flags = flags;
@@ -1657,6 +1688,322 @@
       return zHint < zCount ? zones[zHint & (ZN - 1)] : null;
     }
     function zone(i) { return i >= 0 && i < zCount && i >= zCount - ZN ? zones[i & (ZN - 1)] : null; }
+
+    // =====================================================================================================
+    // 6) RAMALES (createTrack({ ramales: true })): salidas y empalmes "de autopista". Ver pista-ramales.md.
+    // =====================================================================================================
+    // Un ramal es un segundo corredor al costado de la pista, en el mismo mapa (s, d): la calzada se abre (cuña de
+    // salida), en la nariz aparece una isleta que lo separa, la isleta crece, se mantiene, se achica, termina (cola) y
+    // el ramal se incorpora por un carril largo. La pista principal no cambia en nada (ni geometría ni trazada ni
+    // vref): el ramal se arma después, sobre datos ya definitivos, con su propia trazada y su propia velocidad.
+    // En |d| desde el borde del asfalto principal hw:  hw .. +R_FACE pared de la isleta (lado pista) .. isleta de
+    // R_NOSE + J(s) .. R_GAPB .. asfalto del ramal de R_WB .. R_RUN .. pared de afuera.
+    const RAM = !!opts.ramales, RN = 16, RMAXN = 448, RSPAN = NS(880);
+    const R_SLOPE = 0.09, R_TW = 0.009, R_CREST = 0.002, R_ZLOOK = NS(760);   // R_ZLOOK: zonas de la pista ya conocidas más allá del ramal
+    const R_FACE = 1.3, R_NOSE = 0.6, R_GAPB = 1, R_WB = 9, R_RUN = 2.5, R_E1 = R_FACE + R_NOSE + R_GAPB + R_WB, R_DMAX = 31, R_IN = 1.6;
+    const R_WALL1 = R_E1 + R_RUN;                       // pared de afuera en la nariz, medida desde hw
+    const rrnd = mulberry32((seed ^ 0x52414d41) >>> 0);
+    const rams = [], rTmp = { k0: -1, kN: 0, kS1: 0, kS2: 0, kC: 0, kF: 0, side: 1, W: 0 };
+    if (RAM) for (let i = 0; i < RN; i++) rams.push({ k0: -1, kN: 0, kS1: 0, kS2: 0, kC: 0, kF: 0, side: 1, W: 0, pub: null,
+      line: new Float64Array(RMAXN + 8), vref: new Float64Array(RMAXN + 8) });
+    const NQ = RMAXN + 8;
+    const qX = RAM ? new Float64Array(NQ) : null, qZ = RAM ? new Float64Array(NQ) : null, qNX = RAM ? new Float64Array(NQ) : null, qNZ = RAM ? new Float64Array(NQ) : null;
+    const qLo = RAM ? new Float64Array(NQ) : null, qHi = RAM ? new Float64Array(NQ) : null, qFix = RAM ? new Float64Array(NQ) : null, qD = RAM ? new Float64Array(NQ) : null;
+    const qH0 = RAM ? new Float64Array(NQ) : null, qH1 = RAM ? new Float64Array(NQ) : null, qH2 = RAM ? new Float64Array(NQ) : null, qG = RAM ? new Float64Array(NQ) : null;
+    const qD0 = RAM ? new Float64Array(NQ) : null, qL1 = RAM ? new Float64Array(NQ) : null, qL2 = RAM ? new Float64Array(NQ) : null, qY = RAM ? new Float64Array(NQ) : null;
+    const qDX = RAM ? new Float64Array(NQ) : null, qZU = RAM ? new Float64Array(NQ) : null, qZL = RAM ? new Float64Array(NQ) : null, qR = RAM ? new Float64Array(NQ) : null;
+    const qV = RAM ? new Float64Array(NQ) : null, qK = RAM ? new Float64Array(NQ) : null, qS = RAM ? new Float64Array(NQ) : null, qC = RAM ? new Float64Array(NQ) : null;
+    let rCount = 0, rTry = NS(START_M + 1400), rHint = 0;
+    const rStats = { tried: 0, built: 0, bowl: 0, twist: 0, crest: 0, width: 0, inside: 0, speed: 0, blind: 0, line: 0 };
+    const sm01 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+    // apertura E (cuánto asfalto extra hay) y corrimiento J (cuánto creció la isleta) en la muestra u (real)
+    function ramE(r, u) { return u <= r.k0 || u >= r.kF ? 0 : u < r.kN ? R_E1 * sm01((u - r.k0) / (r.kN - r.k0)) : u <= r.kC ? R_E1 : R_E1 * (1 - sm01((u - r.kC) / (r.kF - r.kC))); }
+    function ramJ(r, u) { return u <= r.kN || u >= r.kC ? 0 : u < r.kS1 ? r.W * sm01((u - r.kN) / (r.kS1 - r.kN)) : u <= r.kS2 ? r.W : r.W * (1 - sm01((u - r.kS2) / (r.kC - r.kS2))); }
+    function ramAt(u) {
+      if (rCount === 0) return null;
+      let r = rams[rHint];
+      if (r.k0 >= 0 && u >= r.k0 && u < r.kF) return r;
+      const n = rCount < RN ? rCount : RN;
+      for (let j = 0; j < n; j++) { r = rams[(rCount - 1 - j) & (RN - 1)]; if (u >= r.k0 && u < r.kF) { rHint = (rCount - 1 - j) & (RN - 1); return r; } }
+      return null;
+    }
+    // Corredores manejables en s (coordenada interna de la pista generada). out: n (1 o 2), l, r (paredes de la
+    // calzada principal), pl, pr (su asfalto), lado (0 si no hay ramal) y, con n = 2, wIn, wOut (paredes del ramal:
+    // la de la isleta y la de afuera) y pIn, pOut (su asfalto). Todo en d con signo.
+    function corridors(s, out) {
+      const hw = halfW(s);
+      out.n = 1; out.l = -hw - RUNOFF; out.r = hw + RUNOFF; out.pl = -hw; out.pr = hw; out.lado = 0;
+      out.wIn = out.wOut = out.pIn = out.pOut = NaN; out.ramal = -1;
+      if (!RAM) return out;
+      const u = s / ds, r = ramAt(u);
+      if (r === null) return out;
+      const sd = r.side;
+      let wall, pav;
+      out.lado = sd; out.ramal = r.pub.i;
+      if (u < r.kN || u >= r.kC) {
+        const E = ramE(r, u);
+        pav = hw + E; wall = hw + RUNOFF + E * (R_WALL1 - RUNOFF) / R_E1;
+      } else {
+        const J = ramJ(r, u), wi = hw + R_FACE + R_NOSE + J;
+        pav = wall = hw + R_FACE;
+        out.n = 2; out.wIn = sd * wi; out.pIn = sd * (wi + R_GAPB); out.pOut = sd * (wi + R_GAPB + R_WB); out.wOut = sd * (wi + R_GAPB + R_WB + R_RUN);
+      }
+      if (sd > 0) { out.r = wall; out.pr = pav; } else { out.l = -wall; out.pl = -pav; }
+      return out;
+    }
+    // QP pentadiagonal con cotas lo < d < hi (punto interior primal-dual); arranca en qD y deja ahí la solución
+    function qpSolve(N) {
+      for (let i = 0; i < N; i++) { qZU[i] = 1e-3; qZL[i] = 1e-3; }
+      let it = 0;
+      for (; it < 60; it++) {
+        let comp = 0, rmax = 0;
+        for (let i = 0; i < N; i++) {
+          const v = qD[i];
+          let r = qH0[i] * v + qG[i];
+          if (i + 1 < N) r += qH1[i] * qD[i + 1];
+          if (i + 2 < N) r += qH2[i] * qD[i + 2];
+          if (i >= 1) r += qH1[i - 1] * qD[i - 1];
+          if (i >= 2) r += qH2[i - 2] * qD[i - 2];
+          qR[i] = r;
+          const rd = r + qZU[i] - qZL[i];
+          if (rd > rmax) rmax = rd; else if (-rd > rmax) rmax = -rd;
+          comp += qZU[i] * (qHi[i] - v) + qZL[i] * (v - qLo[i]);
+        }
+        comp /= 2 * N;
+        if (comp < 1e-10 && rmax < 1e-9) break;
+        const mu = 0.12 * comp;
+        for (let i = 0; i < N; i++) {
+          const su = qHi[i] - qD[i], sl = qD[i] - qLo[i];
+          const l2 = i >= 2 ? qH2[i - 2] / qD0[i - 2] : 0;
+          const l1 = i >= 1 ? (qH1[i - 1] - (i >= 2 ? l2 * qD0[i - 2] * qL1[i - 1] : 0)) / qD0[i - 1] : 0;
+          let dg = qH0[i] + qZU[i] / su + qZL[i] / sl;
+          if (i >= 1) dg -= l1 * l1 * qD0[i - 1];
+          if (i >= 2) dg -= l2 * l2 * qD0[i - 2];
+          qL1[i] = l1; qL2[i] = l2; qD0[i] = dg;
+          let yv = -qR[i] - mu / su + mu / sl;
+          if (i >= 1) yv -= l1 * qY[i - 1];
+          if (i >= 2) yv -= l2 * qY[i - 2];
+          qY[i] = yv;
+        }
+        for (let i = N - 1; i >= 0; i--) {
+          let v = qY[i] / qD0[i];
+          if (i + 1 < N) v -= qL1[i + 1] * qDX[i + 1];
+          if (i + 2 < N) v -= qL2[i + 2] * qDX[i + 2];
+          qDX[i] = v;
+        }
+        let t = 1;
+        for (let i = 0; i < N; i++) {
+          const dx = qDX[i], su = qHi[i] - qD[i], sl = qD[i] - qLo[i];
+          const dzu = (mu - qZU[i] * su + qZU[i] * dx) / su, dzl = (mu - qZL[i] * sl - qZL[i] * dx) / sl;
+          qY[i] = dzu; qR[i] = dzl;
+          if (dx > 0) { if (dx * t > 0.99 * su) t = 0.99 * su / dx; } else if (-dx * t > 0.99 * sl) t = -0.99 * sl / dx;
+          if (dzu < 0 && -dzu * t > 0.99 * qZU[i]) t = -0.99 * qZU[i] / dzu;
+          if (dzl < 0 && -dzl * t > 0.99 * qZL[i]) t = -0.99 * qZL[i] / dzl;
+        }
+        for (let i = 0; i < N; i++) { qD[i] += t * qDX[i]; qZU[i] += t * qY[i]; qZL[i] += t * qR[i]; }
+      }
+      return it < 60;
+    }
+    // intenta un ramal que empiece a abrirse en k0 (todo sobre datos definitivos). Consume siempre lo mismo de rrnd.
+    function tryRamal(k0) {
+      const side = rrnd() < 0.5 ? 1 : -1, u1 = rrnd(), u2 = rrnd(), u3 = rrnd(), u4 = rrnd(), u5 = rrnd();
+      const kF = buildRamal(k0, side, u1, u2, u3, u4, u5);
+      return kF >= 0 ? kF : buildRamal(k0, -side, u1, u2, u3, u4, u5);      // si de ese lado no entra, del otro
+    }
+    function buildRamal(k0, side, u1, u2, u3, u4, u5) {
+      const nT = NS(140 + 40 * u1), nSep = NS(90 + 40 * u2), nM = NS(170 + 40 * u3);
+      let W = 3 + 8 * u4;
+      const nHold = NS(60 + 160 * u5);
+      const kN = k0 + nT, kS1 = kN + nSep, kS2 = kS1 + nHold, kC = kS2 + nSep, kF = kC + nM, N = kF - k0 - 1;
+      rStats.tried++;
+      // el tramo: sección casi plana, casi sin torsión y sin lomos (una cinta así no se tapa a sí misma)
+      let hwMax = 0, kin = 0, turn = 0;
+      for (let k = k0 - 25; k <= kF + 25; k++) {
+        const j = k & mask;
+        if (2 * BW[j] > R_SLOPE * HW[j]) { rStats.bowl++; return -1; }
+        if (TW[j] > R_TW || TW[j] < -R_TW) { rStats.twist++; return -1; }
+        if (KV[j] < -R_CREST) { rStats.crest++; return -1; }
+        if (HW[j] > hwMax) hwMax = HW[j];
+        const kp = side * KAP[j];
+        if (kp > kin) kin = kp;
+        if (k >= kN && k <= kC) turn += kp * ds;
+      }
+      // ancho de la isleta: lo que entra sin pasarse de R_DMAX ni, por adentro de una curva, acercarse a su centro
+      if (W > R_DMAX - hwMax - R_WALL1) W = R_DMAX - hwMax - R_WALL1;
+      if (kin > 0 && W > 0.7 / kin - hwMax - R_WALL1) W = 0.7 / kin - hwMax - R_WALL1;
+      if (W < 1.5) { if (kin > 0 && 0.7 / kin - hwMax - R_WALL1 < 1.5) rStats.inside++; else rStats.width++; return -1; }
+      let r = rTmp;               // el candidato se prueba aparte: el anillo solo se pisa si sale
+      r.k0 = k0; r.kN = kN; r.kS1 = kS1; r.kS2 = kS2; r.kC = kC; r.kF = kF; r.side = side; r.W = W;
+      // ni la salida ni la incorporación encima de una frenada de la pista
+      for (let q = 0; q < 2; q++) {
+        const a = q === 0 ? k0 - NS(60) : kC - NS(20), b = q === 0 ? kN + NS(20) : kF + NS(60);
+        let lo = 1e9, hi = 0;
+        for (let k = a; k <= b; k++) { const v = VC[k & mask]; if (v > hi) hi = v; if (v < 0.95 * hi) lo = 0; }     // (acelerar no molesta)
+        if (lo === 0) { rStats.speed++; r.k0 = -1; return -1; }
+      }
+      // con el ramal como parte de la cinta: la nariz se ve 3 s antes (a la velocidad de la pista) y ninguna frenada
+      // de la pista que pase por ahí pierde su visibilidad (2.6 s antes de frenar se ven el giro y el vértice)
+      rayRam = r;
+      let seen = 0, okv = true;
+      for (let ke = kN - 10; ke > 1 && seen < 3 && okv; ke -= 10) {
+        if (!(rayClear(ke, 0, kN, 3) && rayClear(ke, 0, kN + 12, 3))) okv = false;
+        seen += 10 * ds / VC[ke & mask];
+      }
+      for (let i = zCount > ZN ? zCount - ZN : 0; i < zCount && okv; i++) {
+        const z = zones[i & (ZN - 1)], ka = z.kApex - zOffK, kb2 = z.kBrake - zOffK, kt = z.kTurn - zOffK;
+        if (ka <= k0 || kb2 - 170 >= kF) continue;
+        seen = 0;
+        for (let ke = kb2; ke > 1 && seen < 2.6 && okv; ke -= 10) {
+          const ex = PX[ka & mask] - PX[ke & mask], ey = PY[ka & mask] - PY[ke & mask], ez = PZ[ka & mask] - PZ[ke & mask];
+          if (ex * ex + ey * ey + ez * ez > (SIGHT_MAX - 5) * (SIGHT_MAX - 5)) break;
+          if (!(rayClear(ke, 0, ka, 3) && rayClear(ke, 0, kt, 3))) okv = false;
+          seen += 10 * ds / VC[ke & mask];
+        }
+      }
+      rayRam = null;
+      if (!okv) { rStats.blind++; r.k0 = -1; return -1; }
+      // trazada del ramal: mínima curvatura entre sus cotas, atada a la trazada de la pista en las dos puntas.
+      // nodos j = 0..N+3 <-> k = k0-1+j... (j = 0, 1 y N+2, N+3 fijos); incógnita i <-> nodo i+2 <-> k = k0+1+i
+      const kb = k0 - 1;
+      for (let j = 0; j < N + 4; j++) {
+        const k = kb + j, i = k & mask, th = TH[i];
+        qX[j] = X[i]; qZ[j] = Z[i]; qNX[j] = -Math.sin(th); qNZ[j] = Math.cos(th);
+        qFix[j] = j < 2 || j >= N + 2 ? LINE[i] : 0;
+      }
+      const inner = R_FACE + R_NOSE + R_GAPB + R_IN;
+      for (let i = 0; i < N; i++) {
+        const k = k0 + 1 + i, hw = HW[k & mask];
+        let lo, hi;                                         // en u = side * d
+        if (k < kN || k > kC) {
+          const f = k < kN ? (k - k0) / (kN - k0) : (kF - k) / (kF - kC);
+          hi = hw + ramE(r, k) - LINE_IN;
+          lo = -(hw - LINE_IN);
+          if (f > 0.6) lo += (hw + inner - lo) * (f - 0.6) / 0.4;
+          if (lo > hi - 0.8) lo = hi - 0.8;
+        } else { lo = hw + inner + ramJ(r, k); hi = lo + R_WB - 2 * R_IN; }
+        if (side > 0) { qLo[i] = lo; qHi[i] = hi; } else { qLo[i] = -hi; qHi[i] = -lo; }
+        qH0[i] = EPS0; qH1[i] = 0; qH2[i] = 0; qG[i] = 0;
+        qD[i] = 0.5 * (qLo[i] + qHi[i]);
+      }
+      for (let t = 1; t <= N + 2; t++) {
+        // e = p[t-1] - 2 p[t] + p[t+1], con p = g + d n; los fijos van al término independiente
+        let ex = 0, ez = 0;
+        for (let m = -1; m <= 1; m++) { const j = t + m, w = m === 0 ? -2 : 1; ex += w * (qX[j] + qFix[j] * qNX[j]); ez += w * (qZ[j] + qFix[j] * qNZ[j]); }
+        for (let m = -1; m <= 1; m++) {
+          const j = t + m, i = j - 2, w = m === 0 ? -2 : 1;
+          if (i < 0 || i >= N) continue;
+          qG[i] += w * (qNX[j] * ex + qNZ[j] * ez); qH0[i] += w * w;
+          for (let m2 = m + 1; m2 <= 1; m2++) {
+            const j2 = t + m2, i2 = j2 - 2, w2 = m2 === 0 ? -2 : 1;
+            if (i2 < 0 || i2 >= N) continue;
+            const c = w * w2 * (qNX[j] * qNX[j2] + qNZ[j] * qNZ[j2]);
+            if (i2 === i + 1) qH1[i] += c; else qH2[i] += c;
+          }
+        }
+      }
+      qH0[0] += EPS1; qG[0] -= EPS1 * qFix[1]; qH0[N - 1] += EPS1; qG[N - 1] -= EPS1 * qFix[N + 2];
+      for (let i = 0; i < N - 1; i++) { qH0[i] += EPS1; qH0[i + 1] += EPS1; qH1[i] -= EPS1; }
+      if (!qpSolve(N)) { rStats.line++; r.k0 = -1; return -1; }
+      r = rams[rCount & (RN - 1)];
+      r.k0 = k0; r.kN = kN; r.kS1 = kS1; r.kS2 = kS2; r.kC = kC; r.kF = kF; r.side = side; r.W = W;
+      rTmp.k0 = -1;
+      // r.line[j] para k = k0-1+j (j = 0..N+3), y su perfil de velocidad con el auto real
+      for (let j = 0; j < N + 4; j++) {
+        let d = j < 2 || j >= N + 2 ? qFix[j] : qD[j - 2];
+        if (j >= 2 && j < N + 2) d = d > qHi[j - 2] ? qHi[j - 2] : d < qLo[j - 2] ? qLo[j - 2] : d;
+        r.line[j] = d; qX[j] += d * qNX[j]; qZ[j] += d * qNZ[j];
+      }
+      let lenR = 0, lenM = 0, tR = 0, tM = 0, vMinR = 1e9, vMinM = 1e9;
+      for (let j = 1; j <= N + 2; j++) {
+        const ax = qX[j] - qX[j - 1], az = qZ[j] - qZ[j - 1], bx = qX[j + 1] - qX[j], bz = qZ[j + 1] - qZ[j], cx = qX[j + 1] - qX[j - 1], cz = qZ[j + 1] - qZ[j - 1];
+        const la = Math.sqrt(ax * ax + az * az), lb = Math.sqrt(bx * bx + bz * bz), kl = 2 * (ax * bz - az * bx) / (la * lb * Math.sqrt(cx * cx + cz * cz)), ak = kl < 0 ? -kl : kl;
+        let kv = KV[(kb + j) & mask]; if (kv < 0) kv *= CREST_K;
+        let vc = VMAXc, bk = secS(BW[(kb + j) & mask], HW[(kb + j) & mask], r.line[j]);
+        bk = kl < 0 ? bk : -bk; bk = bk > 0.4 ? 0.4 : bk < -0.4 ? -0.4 : bk;
+        if (latCar(VMAXc, kv, bk) < ak * VMAXc * VMAXc) {
+          let lo = 4, hi = VMAXc;
+          for (let q = 0; q < 14; q++) { const m = 0.5 * (lo + hi); if (latCar(m, kv, bk) < ak * m * m) hi = m; else lo = m; }
+          vc = lo;
+        }
+        qC[j] = vc; qK[j] = kl; qS[j] = lb;
+      }
+      let v = VC[(kb + N + 3) & mask]; qV[N + 3] = v;
+      for (let j = N + 2; j >= 1; j--) {
+        const vc = qC[j];
+        let kv = KV[(kb + j) & mask]; if (kv < 0) kv *= CREST_K;
+        let gn = G + kv * v * v; gn = gn < GN_MIN ? GN_MIN : gn > GN_MAX ? GN_MAX : gn;
+        let ab = tabc(BRKc, v) + muGc * (gn - G); if (ab < 4) ab = 4;
+        const u = v * v / (vc * vc), vb = Math.sqrt(v * v + 2 * qS[j] * ab * (1 - (1 - comboB) * (u < 1 ? u : 1)));
+        qV[j] = v = vc < vb ? vc : vb;
+      }
+      v = VC[kb & mask]; qV[0] = v;
+      for (let j = 1; j <= N + 3; j++) {
+        const vc = j - 1 >= 1 ? qC[j - 1] : VMAXc, sg = j - 1 >= 1 ? qS[j - 1] : ds;
+        let u = v * v / (vc * vc); u = u < 1 ? Math.sqrt(1 - u * u) : 0;
+        const a = tabc(ACCc, v), v2 = v * v + 2 * sg * (a > 0 ? a * u : a);
+        let vf = v2 > 1 ? Math.sqrt(v2) : 1;
+        if (vf > qV[j]) vf = qV[j];
+        qV[j] = v = vf;
+      }
+      for (let j = 0; j < N + 4; j++) {
+        r.vref[j] = qV[j];
+        if (j >= 1 && j <= N + 2) { const vm = VC[(kb + j) & mask]; lenR += qS[j]; lenM += SGR[(kb + j) & mask]; tR += qS[j] / qV[j]; tM += SGR[(kb + j) & mask] / vm; if (qV[j] < vMinR) vMinR = qV[j]; if (vm < vMinM) vMinM = vm; }
+      }
+      // zonas de frenada del ramal (misma regla y mismos grados que en la pista; sin los agravantes de ancho y visión)
+      const zs = [];
+      let prevA = -1e9;
+      for (let ja = 2; ja <= N + 1; ja++) {
+        const va = qV[ja];
+        if (!(va < qV[ja - 1] && va <= qV[ja + 1])) continue;
+        let jb = ja;
+        while (jb > 1 && qV[jb - 1] > qV[jb]) jb--;
+        const j00 = jb, v00 = qV[jb];
+        let hard = false;
+        for (; jb < ja; jb++) if ((qV[jb] * qV[jb] - qV[jb + 1] * qV[jb + 1]) / (2 * qS[jb]) > 0.3 * tabc(BRKc, qV[jb])) { hard = true; break; }
+        if (!hard) { if (1 - va / v00 < 0.15) continue; jb = j00; while (jb < ja && qV[jb] > 0.97 * v00) jb++; }
+        const vi = qV[jb], loss = 1 - va / vi;
+        if (loss < 0.07 || vi - va < 2) continue;
+        const dir = qK[ja] < 0 ? -1 : 1, ak = Math.abs(qK[ja]);
+        let jt = ja, jx = ja, dist = 0, time = 0, kvMin = 0, flags = 0, score = loss, tGap = 0;
+        while (jt > jb && qK[jt - 1] * dir > 0.35 * ak) jt--;
+        while (jx < N + 2 && jx < ja + NS(300) && qK[jx + 1] * dir > 0.3 * ak && qV[jx + 1] >= qV[jx] - 1e-9) jx++;
+        for (let j = jb; j < ja; j++) { dist += qS[j]; time += qS[j] / qV[j]; const kv = KV[(kb + j) & mask]; if (kv < kvMin) kvMin = kv; }
+        for (let j = jb - 1; j > prevA && j >= 1 && tGap < 1.6; j--) tGap += qS[j] / qV[j];
+        if (prevA > 0 && tGap < 1.6) { flags |= Z_CHAIN; score += 0.06; }
+        if (kvMin < -0.0012) { flags |= Z_CREST; score += 0.07; }
+        if (!hard) flags |= Z_LIFT;
+        const o = kb + zOffK;
+        zs.push({ i: zs.length, kBrake: o + jb, kTurn: o + jt, kApex: o + ja, kExit: o + jx, sBrake: (o + jb) * ds, sTurn: (o + jt) * ds, sApex: (o + ja) * ds, sExit: (o + jx) * ds,
+          dir, grade: !hard ? 1 : score >= 0.52 ? 3 : score >= 0.3 ? 2 : 1, vIn: vi, vApex: va, loss, dist, time, seen: 3, score, flags,
+          motivo: 'ramal: pierde ' + Math.round(loss * 100) + '% (' + Math.round(vi * 3.6) + '>' + Math.round(va * 3.6) + ' km/h) en ' + Math.round(dist) + ' m' });
+        prevA = ja;
+      }
+      const vAp = VC[k0 & mask], o = zOffK;
+      let nAv = NS(Math.max(300, 3 * vAp)); if (nAv > kN - 2) nAv = kN - 2;
+      r.pub = { i: rCount, lado: side, tipo: turn > 0.15 ? 'interior' : turn < -0.15 ? 'exterior' : 'recto', giro: turn,
+        kAviso: kN - nAv + o, kAbre: k0 + o, kNariz: kN + o, kCola: kC + o, kFin: kF + o,
+        sAviso: (kN - nAv + o) * ds, sAbre: (k0 + o) * ds, sNariz: (kN + o) * ds, sCola: (kC + o) * ds, sFin: (kF + o) * ds,
+        isla: R_NOSE + W, ancho: R_WB, dMax: hwMax + R_WALL1 + W,
+        largoPista: lenM, largoRamal: lenR, tPista: tM, tRamal: tR, vMinPista: vMinM, vMinRamal: vMinR, zonas: zs };
+      rCount++; rStats.built++;
+      return kF;
+    }
+    function planRamales() {
+      while (rTry + RSPAN + R_ZLOOK <= cFwd) {
+        const kF = tryRamal(rTry);
+        rTry = kF < 0 ? rTry + NS(120) : kF + NS(700 + 1500 * rrnd());
+      }
+    }
+    function ramRec(i) { if (!(i >= 0 && i < rCount && i >= rCount - RN)) return null; const r = rams[i & (RN - 1)]; return r.k0 >= 0 ? r : null; }
+    function ramal(i) { const r = ramRec(i); return r === null ? null : r.pub; }
+    // primer ramal que todavía no terminó en s (s público), o null
+    function nextRamal(s) {
+      for (let i = rCount > RN ? rCount - RN : 0; i < rCount; i++) { const r = rams[i & (RN - 1)]; if (r.k0 >= 0 && r.pub.sFin > s) return r.pub; }
+      return null;
+    }
+    // trazada (d) y velocidad de referencia (m/s) del ramal en la muestra k (interna); NaN donde no hay ramal
+    function ramalLine(k) { const r = ramAt(k); return r === null ? NaN : r.line[Math.floor(k) - r.k0 + 1]; }
+    function ramalVref(k) { const r = ramAt(k); return r === null ? NaN : r.vref[Math.floor(k) - r.k0 + 1]; }
 
     // =====================================================================================================
     // API
@@ -1750,6 +2097,127 @@
     function halfW(s) { ip(s); return HW[ipA] + (HW[ipB] - HW[ipA]) * ipF; }
     function wallD(s) { return halfW(s) + RUNOFF; }
     function bowl(s) { ip(s); return BW[ipA] + (BW[ipB] - BW[ipA]) * ipF; }
+    // ---------- garage y calle de salida (ver pista-garage.md). Todo en el mapa plano (s, d); d + = derecha.
+    // Losa G_S0..G_S1 -> calle recta hasta G_SAL (muro separador en G_MURO) -> incorporación hasta G_FIN: el borde de
+    // afuera del asfalto de la calle se cierra suave sobre la pista y el de adentro se abre en una cuña corta.
+    // (la calle es un túnel de 440 m: por eso la recta de largada mide START_M)
+    const G_S0 = 96, G_S1 = 110, G_SAL = 550, G_FIN = 770, G_WEDGE = 60;
+    const G_MURO = HALF_WIDTH + 1, G_SLAB = 8, G_LANE = 3.2, G_DC = G_MURO + 0.3 + G_SLAB / 2;
+    const G_LIN = G_DC - G_LANE / 2, G_LOUT = G_DC + G_LANE / 2, G_WSLAB = G_DC + G_SLAB / 2 + 0.3, G_WLANE = G_LOUT + 0.7;
+    let gar = null;
+    // boca y fin de la incorporación en s público (Infinity mientras el túnel sigue abierto: ver garageHold), y cuánto
+    // está corrida la pista generada respecto del s público (0 salvo con garageHold)
+    let gSal = G_SAL, gFin = G_FIN, gOff = 0, gHold = false;
+    function gHW(s) { return gHold || s < gOff ? HALF_WIDTH : halfW(s - gOff); }
+    // límites manejables (paredes) en d: out.l < 0 < out.r. Fuera del tramo del garage, ±wallD(s).
+    // ---------- puerta de regreso (openExit): un carril corto y ciego que sale por la pared de afuera. s público.
+    // e(s) va de 0 a 1 en X_T metros desde s0: el carril (X_W de ancho) pasa de estar pegado a la pared por adentro a
+    // estar del todo afuera, y la pared de afuera se abre con él; desde sPuerta la pared vieja sigue como separador.
+    const X_W = 3.2, X_IN = 1.8, X_SHIFT = 4.1, X_WALL = 4.3, X_EDOOR = 0.915;
+    let exitO = null, xS0 = 0, xT = 1, xP = 0, xF = 0, xSide = 1;
+    function exitE(s) { const t = (s - xS0) / xT; return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t); }
+    function limits(s, out) {
+      const w = gHW(s) + RUNOFF;
+      out.l = -w; out.r = w;
+      if (exitO !== null && s >= xS0 && s < xF) {
+        const e = w + X_WALL * exitE(s);
+        if (xSide > 0) out.r = e; else out.l = -e;
+        return out;
+      }
+      if (gar === null || s < G_S0 || s >= gFin) return out;
+      let e;
+      if (s <= G_S1) e = G_WSLAB;
+      else if (s <= gSal) e = G_WLANE;
+      else e = G_WLANE + (w - G_WLANE) * (s - gSal) / (gFin - gSal);
+      if (gar.lado > 0) out.r = e; else out.l = -e;
+      return out;
+    }
+    // muro separador entre calle y pista: su d (centro; espesor garage.muroEsp), o NaN donde no hay
+    const COR = { n: 1, l: 0, r: 0, pl: 0, pr: 0, lado: 0, wIn: 0, wOut: 0, pIn: 0, pOut: 0, ramal: -1 };
+    function divider(s) {
+      if (exitO !== null && s >= xP && s < xF) return xSide * (gHW(s) + RUNOFF);
+      return gar !== null && s >= G_S0 && s <= gSal ? gar.muro : NaN;
+    }
+    // asfalto extra (losa, calle, cuña de incorporación): intervalo en |d| del lado del garage; a >= b si no hay
+    let lnA = 0, lnB = 0;
+    function laneAbs(s) {
+      lnA = lnB = 0;
+      if (gar === null || s < G_S0 || s >= gFin) return;
+      if (s <= G_S1) { lnA = G_DC - G_SLAB / 2; lnB = G_DC + G_SLAB / 2; return; }
+      if (s <= gSal) { lnA = G_LIN; lnB = G_LOUT; return; }
+      const t = (s - gSal) / (gFin - gSal), u = (s - gSal) / G_WEDGE, hw = gHW(s);
+      lnA = u >= 1 ? hw : G_LIN + (hw - G_LIN) * u;
+      lnB = G_LOUT + (hw - G_LOUT) * t * t * (3 - 2 * t);
+    }
+    // out.a, out.b: bordes en d (con signo, a el de adentro) del asfalto extra en s; devuelve null si ahí no hay
+    function lane(s, out) {
+      if (exitO !== null && s >= xS0 && s < xF) {
+        const c = gHW(s) + RUNOFF - X_IN + X_SHIFT * exitE(s);
+        out.a = xSide * (c - X_W / 2); out.b = xSide * (c + X_W / 2);
+        return out;
+      }
+      laneAbs(s);
+      if (!(lnB > lnA)) return null;
+      out.a = gar.lado * lnA; out.b = gar.lado * lnB;
+      return out;
+    }
+    // ¿(s, d) es asfalto? (pista, losa, calle o cuña)
+    function paved(s, d) {
+      if (Math.abs(d) <= gHW(s)) return true;
+      if (exitO !== null && s >= xS0 && s < xF && d * xSide > 0) {
+        const c = gHW(s) + RUNOFF - X_IN + X_SHIFT * exitE(s), a = d * xSide;
+        return a >= c - X_W / 2 && a <= c + X_W / 2;
+      }
+      if (RAM && rCount > 0 && !gHold && s >= gOff) {
+        const c = corridors(s - gOff, COR);
+        if (c.lado !== 0) return d >= c.pl && d <= c.pr || (c.n === 2 && d * c.lado >= c.pIn * c.lado && d * c.lado <= c.pOut * c.lado);
+      }
+      if (gar === null || s < G_S0 || s >= gFin) return false;
+      laneAbs(s);
+      const a = d * gar.lado;
+      return a >= lnA && a <= lnB;
+    }
+    // Abre la puerta de regreso por delante de (s, v) del lado pedido. Devuelve su descripción (también en track.exit)
+    // o null si en un tramo razonable la geometría no da. Una sola a la vez: si ya hay una, devuelve esa.
+    const xStats = { asked: 0, opened: 0, shifted: 0, failed: 0 };
+    function openExit(s, lado, v) {
+      if (exitO !== null) return exitO;
+      xStats.asked++;
+      if (gHold) return null;
+      const side = lado < 0 ? -1 : 1, vv = v > 0 ? v : 0;
+      const T = Math.min(110, Math.max(60, 0.8 * vv)), len = Math.min(200, Math.max(120, T + 80));
+      const kE = Math.floor((s - gOff) / ds);               // ojo: muestra interna donde está el jugador
+      let s0 = Math.ceil((s + Math.max(80, 2.75 * vv)) / ds) * ds;
+      const lim = gar !== null ? gFin + 60 : 60;
+      if (s0 < lim) s0 = Math.ceil(lim / ds) * ds;
+      for (let tr = 0; tr < 24; tr++, s0 += 20) {
+        const ka = Math.floor((s0 - gOff) / ds) - 5, kb = Math.ceil((s0 + len - gOff) / ds) + 5, kP = Math.round((s0 + 0.822 * T - gOff) / ds);
+        if (ka < firstK + 2 || kb > lastK - 2) break;
+        let ok = true;
+        for (let k = ka; k <= kb && ok; k++) {
+          const j = k & mask, kp = side * KAP[j];
+          if (kp > 0 && kp * (HW[j] + RUNOFF + X_WALL) > 0.85) ok = false;
+          else if (2 * BW[j] > 0.2 * HW[j] || TW[j] > 0.009 || TW[j] < -0.009) ok = false;
+        }
+        if (ok && RAM) for (let i = rCount > RN ? rCount - RN : 0; i < rCount && ok; i++) { const r = rams[i & (RN - 1)]; if (r.k0 >= 0 && r.side === side && r.k0 < kb && r.kF > ka) ok = false; }
+        // la puerta se ve desde donde está el jugador (en la banquina de ese lado) y en todo el camino hasta ella
+        if (ok) {
+          const dE = side * (HW[(kE > firstK ? kE : firstK) & mask] + 3);
+          for (let ke = kE > firstK + 1 ? kE : firstK + 1; ke < kP - 8 && ok; ke += 8) if (!rayClear(ke, dE, kP, 3)) ok = false;
+        }
+        if (!ok) continue;
+        if (tr > 0) xStats.shifted++;
+        xStats.opened++;
+        xS0 = s0; xT = T; xP = s0 + 0.822 * T; xF = s0 + len; xSide = side;
+        exitO = { lado: side, s0, sPuerta: xP, sFin: xF, ancho: X_W, largo: len, transicion: T, muroEsp: 0.3 };
+        return exitO;
+      }
+      xStats.failed++;
+      return null;
+    }
+    function closeExit() { exitO = null; }
+    // centro del carril de la puerta en s (d con signo), o NaN donde no hay
+    function exitD(s) { return exitO !== null && s >= xS0 && s < xF ? xSide * (gHW(s) + RUNOFF - X_IN + X_SHIFT * exitE(s)) : NaN; }
     function sectionY(s, d) {
       ip(s);
       const b = BW[ipA] + (BW[ipB] - BW[ipA]) * ipF;
@@ -1829,7 +2297,7 @@
 
     // muestra 0
     PY[0] = Y0; TX[0] = 1; RZ[0] = 1; UY[0] = 1; HW[0] = HALF_WIDTH;
-    begin(); straight(600); flatOK(); widthPass(true); commitFlat();
+    begin(); straight(START_M); flatOK(); widthPass(true); commitFlat();
 
     const track = {
       seed, ds,
@@ -1853,6 +2321,14 @@
       get zoneK() { return zScan - 1; },              // todo vértice con k <= zoneK ya tiene su zona
       zoneFlags: { narrow: Z_NARROW, chain: Z_CHAIN, crest: Z_CREST, down: Z_DOWN, camber: Z_CAMBER, blind: Z_BLIND, lift: Z_LIFT },
       carModel: carSrc, carVmax: VMAXc,
+      // garage y calle de salida: track.garage (objeto, o null si la largada no sirve) se arma al final de createTrack
+      garage: null, limits, divider, lane, paved,
+      // puerta de regreso al garage
+      openExit, closeExit, exitD, get exit() { return exitO; },
+      // ramales (solo con opts.ramales; si no, ramalCount = 0 y corridors da siempre la calzada sola)
+      ramales: RAM, corridors, ramal, nextRamal, ramalLine, ramalVref,
+      get ramalCount() { return rCount; },
+      get ramalK() { return RAM ? rTry - 1 : lastK; },           // todo ramal que se abre en k <= ramalK ya existe
       sample, project, frame, embed, sight,
       // ancho variable y sección cóncava (halfWidth y wallDist de arriba quedan como valores nominales)
       halfW, wallD, bowl, sectionY, sectionSlope, embedS,
@@ -1865,10 +2341,159 @@
           while (ke > firstK && t < T) { t += ds / V[ke & mask]; ke--; }
           return zoneRays(ke, kb, kt, ka);
         },
- flat: flatStats, relief: stats3, line: lineStats, moveNames: MOVE_NAMES, prof },
+ ram: rStats, flat: flatStats, relief: stats3, line: lineStats, moveNames: MOVE_NAMES, prof },
     };
     ensure(2600);       // de paso deja caliente el generador antes del primer frame
-    return track;
+    // El garage va sobre la recta de largada (siempre recta, plana, sin concavidad y de ancho nominal: se verifica).
+    {
+      const side = opts.garageSide < 0 ? -1 : 1, kEnd = NS(G_FIN + 60);
+      let ok = true;
+      for (let k = 0; k <= kEnd; k++) {
+        const j = k & mask;
+        if (Math.abs(KAP[j]) > 1e-9 || Math.abs(KV[j]) > 1e-9 || Math.abs(TW[j]) > 1e-9 || BW[j] !== 0 || Math.abs(HW[j] - HALF_WIDTH) > 1e-9) ok = false;
+      }
+      if (zCount > 0 && zones[0].sBrake < G_FIN + 100) ok = false;         // ninguna frenada encima de la incorporación
+      if (ok) {
+        const sC = 0.5 * (G_S0 + G_S1), dC = side * G_DC, th = TH[NS(sC) & mask], x0 = X[0] + sC * Math.cos(TH[0]), z0 = Z[0] + sC * Math.sin(TH[0]);
+        gar = {
+          lado: side, s: sC, d: dC, th, x: x0 - dC * Math.sin(th), z: z0 + dC * Math.cos(th),      // pose de partida (mapa plano)
+          sAtras: G_S0, sCalle: G_S1, sSalida: G_SAL, sCuna: G_SAL + G_WEDGE, sFin: G_FIN,
+          muro: side * G_MURO, muroEsp: 0.3, dCalle: dC, anchoCalle: G_LANE,
+          losa: { s: sC, d: dC, th, largo: G_S1 - G_S0, ancho: G_SLAB, s0: G_S0, s1: G_S1, dIn: side * (G_DC - G_SLAB / 2), dOut: side * (G_DC + G_SLAB / 2) },
+        };
+        gar.abierto = true; gar.sRehecho = Infinity;
+        track.garage = gar;
+      }
+    }
+    track.rev = 0;
+    track.releaseGarage = () => (gar ? gar.sSalida : NaN);
+    if (!opts.garageHold || gar === null) return track;
+
+    // =====================================================================================================
+    // TÚNEL DE LARGO INDEFINIDO (createTrack({ garageHold: true })). Ver pista-garage.md.
+    // =====================================================================================================
+    // Mientras el garage no se libera, la pista pública es una recta virtual (plana, ancho nominal, sin zonas) de
+    // cualquier largo: no cuesta nada y se recorta sola. releaseGarage() fija la boca y, de ahí en más, la pista
+    // pública es esa recta hasta la muestra H seguida de la pista generada (`track`, intacta) corrida H muestras:
+    // k público = k generado + H, x público = x generado + H·ds. Lo que estaba expuesto como recta más allá de
+    // garage.sRehecho pasa a ser la pista de verdad (track.rev sube: quien lo haya dibujado/usado lo rehace).
+    const core = track;
+    let hold = true, H = 0, Hs = 0, vFirst = 0, vLast = core.lastK;
+    gHold = true; gSal = gFin = Infinity;
+    gar.abierto = false; gar.sSalida = gar.sCuna = gar.sFin = Infinity;
+    const str = k => hold || k < H;                      // ¿esa muestra es de la recta virtual?
+    const strS = s => hold || s < Hs;
+    const pub = {
+      seed, ds, halfWidth: HALF_WIDTH, wallDist: WALL,
+      get firstK() { return !hold && core.firstK > 0 ? core.firstK + H : hold || vFirst < H ? vFirst : H; },
+      get lastK() { return hold ? vLast : core.lastK + H; },
+      ensure(k) { if (hold) { k = Math.ceil(k); if (k > vLast) vLast = k; } else core.ensure(k - H); },
+      trim(k) {
+        k = Math.floor(k);
+        if (hold) { if (k > vLast) k = vLast; if (k > vFirst) vFirst = k; return; }
+        if (k > vFirst) vFirst = k;
+        if (k > H) core.trim(k - H);
+      },
+      x: k => (str(k) ? Math.floor(k < pub.firstK ? pub.firstK : hold && k > vLast ? vLast : k) * ds : core.x(k - H) + Hs),
+      z: k => (str(k) ? 0 : core.z(k - H)),
+      th: k => (str(k) ? 0 : core.th(k - H)),
+      kap: k => (str(k) ? 0 : core.kap(k - H)),
+      kapV: k => (str(k) ? 0 : core.kapV(k - H)),
+      vlim: k => (str(k) ? VCAP : core.vlim(k - H)),
+      line: k => (str(k) ? 0 : core.line(k - H)),
+      vref: k => (str(k) ? VMAXc : core.vref(k - H)),
+      get refK() { return hold ? vLast : core.refK + H; },
+      nextZone: s => (hold ? null : core.nextZone(s)),   // (las zonas ya están en coordenadas públicas: zOffK)
+      zone: i => (hold ? null : core.zone(i)),
+      get zoneCount() { return hold ? 0 : core.zoneCount; },
+      get zoneK() { return hold ? vLast : core.zoneK + H; },
+      zoneFlags: core.zoneFlags, carModel: carSrc, carVmax: VMAXc,
+      garage: gar, limits, divider, lane, paved, rev: 0,
+      openExit, closeExit, exitD, get exit() { return exitO; },      // (todo en s público: usan gOff)
+      ramales: RAM,
+      corridors(s, out) {
+        if (!strS(s)) return core.corridors(s - Hs, out);
+        out.n = 1; out.l = -WALL; out.r = WALL; out.pl = -HALF_WIDTH; out.pr = HALF_WIDTH; out.lado = 0;
+        out.wIn = out.wOut = out.pIn = out.pOut = NaN; out.ramal = -1;
+        return out;
+      },
+      ramal: i => (hold ? null : core.ramal(i)),
+      nextRamal: s => (hold ? null : core.nextRamal(s)),   // (los ramales ya están en coordenadas públicas)
+      ramalLine: k => (str(k) ? NaN : core.ramalLine(k - H)),
+      ramalVref: k => (str(k) ? NaN : core.ramalVref(k - H)),
+      get ramalCount() { return hold ? 0 : core.ramalCount; },
+      get ramalK() { return hold ? vLast : core.ramalK + H; },
+      sample(s, out) {
+        if (strS(s)) { out.x = s < 0 ? 0 : s; out.z = 0; out.th = 0; out.kap = 0; return out; }
+        core.sample(s - Hs, out); out.x += Hs; return out;
+      },
+      project(x, z, kHint, out) {
+        if (!hold && (kHint >= H + 400 || (kHint >= H - 50 && x >= Hs))) {
+          core.project(x - Hs, z, kHint - H, out); out.k += H; out.s += Hs; return out;
+        }
+        let s = x < 0 ? 0 : x;
+        if (hold && s > vLast * ds) s = vLast * ds;
+        out.s = s; out.d = z; out.k = Math.floor(s / ds);
+        return out;
+      },
+      frame(s, out) {
+        if (strS(s)) {
+          out.px = s < 0 ? 0 : s; out.py = Y0; out.pz = 0; out.tx = 1; out.ty = 0; out.tz = 0;
+          out.rx = 0; out.ry = 0; out.rz = 1; out.ux = 0; out.uy = 1; out.uz = 0; return out;
+        }
+        core.frame(s - Hs, out); out.px += Hs; return out;
+      },
+      embed(s, d, h, out) {
+        if (strS(s)) { out.x = s < 0 ? 0 : s; out.y = Y0 + h; out.z = d; return out; }
+        core.embed(s - Hs, d, h, out); out.x += Hs; return out;
+      },
+      embedS(s, d, h, out) {
+        if (strS(s)) { out.x = s < 0 ? 0 : s; out.y = Y0 + h; out.z = d; return out; }
+        core.embedS(s - Hs, d, h, out); out.x += Hs; return out;
+      },
+      sight: k => (str(k) ? SIGHT_MAX : core.sight(k - H)),
+      halfW: s => (strS(s) ? HALF_WIDTH : core.halfW(s - Hs)),
+      wallD: s => (strS(s) ? HALF_WIDTH + RUNOFF : core.wallD(s - Hs)),
+      bowl: s => (strS(s) ? 0 : core.bowl(s - Hs)),
+      sectionY: (s, d) => (strS(s) ? 0 : core.sectionY(s - Hs, d)),
+      sectionSlope: (s, d) => (strS(s) ? 0 : core.sectionSlope(s - Hs, d)),
+      halfWidthMin: W_MIN, halfWidthMax: W_MAX, runoff: RUNOFF, wallDistMax: W_MAX + RUNOFF, bowlMax: BOWL_MAX, lineInset: LINE_IN,
+      debug: core.debug, core,
+      get offsetK() { return H; },                      // muestras de recta virtual delante de la pista generada
+      // Fija la boca del túnel por delante del jugador (s, v en m y m/s) y devuelve sSalida. Llamarla de nuevo no cambia nada.
+      releaseGarage(sJ, vJ) {
+        if (!hold) return gar.sSalida;
+        const want = (sJ > gar.s ? sJ : gar.s) + Math.max(200, 2.5 * (vJ > 0 ? vJ : 0));
+        H = Math.max(0, Math.ceil((want - G_SAL) / ds)); Hs = H * ds;
+        gSal = H > 0 ? G_SAL + Hs : Math.ceil(want);
+        gFin = gSal + (G_FIN - G_SAL);
+        gOff = Hs; gHold = false; hold = false;
+        gar.abierto = true; gar.sSalida = gSal; gar.sCuna = gSal + G_WEDGE; gar.sFin = gFin;
+        gar.sRehecho = Hs + START_M;
+        // las zonas ya generadas pasan a coordenadas públicas, y las que vengan salen corridas
+        for (let i = 0; i < ZN; i++) {
+          const q = zones[i];
+          if (q.i < 0) continue;
+          q.kBrake += H; q.kTurn += H; q.kApex += H; q.kExit += H;
+          q.sBrake = q.kBrake * ds; q.sTurn = q.kTurn * ds; q.sApex = q.kApex * ds; q.sExit = q.kExit * ds;
+        }
+        for (let i = 0; i < rams.length; i++) {
+          const p = rams[i].k0 >= 0 ? rams[i].pub : null;
+          if (p === null) continue;
+          p.kAviso += H; p.kAbre += H; p.kNariz += H; p.kCola += H; p.kFin += H;
+          p.sAviso += Hs; p.sAbre += Hs; p.sNariz += Hs; p.sCola += Hs; p.sFin += Hs;
+          for (const q of p.zonas) {
+            q.kBrake += H; q.kTurn += H; q.kApex += H; q.kExit += H;
+            q.sBrake += Hs; q.sTurn += Hs; q.sApex += Hs; q.sExit += Hs;
+          }
+        }
+        zOffK = H;
+        if (vLast - H > core.lastK) core.ensure(vLast - H);       // nada de lo ya expuesto queda sin pista
+        pub.rev = 1;
+        return gSal;
+      },
+    };
+    return pub;
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = NG;

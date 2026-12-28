@@ -14,7 +14,7 @@
   const DEG = Math.PI / 180;
   const HOLD_MS = 400;
   const DEFAULTS = { auto: false, rangeDeg: 360, ffbGain: 0.5, volume: 0.6, music: 0.5, fov: 62, ffbInvert: false, rivals: 0.86, density: 24, speedFx: true,
-    filter: 'retro', audioFilter: 'limpio', nextCarBtn: -1, v: 3 };      // nextCarBtn: botón del volante para pasar de auto (-1 = ninguno) · v: versión de los ajustes
+    filter: 'filamento', audioFilter: 'auto', nextCarBtn: -1, v: 3 };      // nextCarBtn: botón del volante para pasar de auto (-1 = ninguno) · v: versión de los ajustes
   const CAPTURE_MS = 10000;                     // cuánto espera el botón a asignar
   const STRONG_WHEEL = /g923|g920|g29|driving force|wheel/i;
   const WEAK_WHEEL = /logitech|046d/i;
@@ -39,6 +39,18 @@
     { id: 'camera', title: 'Change camera button', hint: 'Optional.', optional: true },
     { id: 'pause', title: 'Pause button', hint: 'Optional.', optional: true },
   ];
+  // Embrague y palanca en H: opcionales. Van al final de la calibración completa y solos en "Shifter & clutch".
+  // gear: 0 = reversa, 1..6. Con 1ª y R alcanza si coinciden con el mapa conocido; si no, se piden las demás.
+  const EXTRA = [
+    { id: 'clu', title: 'Full clutch', hint: 'Left pedal, keep it pressed. Skip it if you have none.', optional: true },
+    { id: 'h1', gear: 1, title: 'Shifter in 1st', hint: 'From neutral, push the lever into first. Skip it if you have none.', optional: true },
+    { id: 'h0', gear: 0, title: 'Shifter in reverse', hint: 'Back to neutral, then push down and into reverse.', optional: true },
+  ];
+  const GEARS = ['2nd', '3rd', '4th', '5th', '6th'].map((n, i) => ({ id: 'h' + (i + 2), gear: i + 2, title: 'Shifter in ' + n,
+    hint: 'Through neutral. Skip it if there is no such gear.', optional: true }));
+  // Driving Force Shifter en una base tipo G29 / G923 de PlayStation: botones por posición [R, 1ª … 6ª]
+  const H_KNOWN = [18, 12, 13, 14, 15, 16, 17];
+  const H_WHEEL = /c24f|c266|c267|g29|g923[^(]*playstation/i;
   const SOUND_NOTICE = 'press any key once to enable sound';
   const BUTTON_KEYS = ['up', 'down', 'reset', 'camera', 'pause'];
 
@@ -84,6 +96,8 @@
 .ng-item .ng-c1{color:var(--dim);padding-top:calc(var(--top) + var(--p)*2)}
 .ng-item .ng-c3{color:var(--ice)}
 .ng-item:hover .ng-c2{color:#fff}
+.ng-item.off{opacity:.4}
+.ng-item.off.on{opacity:.65}
 .ng-item.on .ng-c1,.ng-item.on .ng-c2{color:var(--night)}
 .ng-item.on .ng-c3{color:var(--orange)}
 .ng-low{width:calc(var(--p)*250);white-space:nowrap}
@@ -197,6 +211,13 @@
       Math.abs(c.thr.full - c.thr.rest) > 0.1 && Math.abs(c.brk.full - c.brk.rest) > 0.1 &&
       Number.isInteger(c.up) && Number.isInteger(c.down);
   }
+  // Agregados de la calibración (las viejas no los traen): clu = { a, rest, full } | null · h = [R, 1ª … 6ª] botones, -1 = no hay | null
+  function extrasOf(c) {
+    const k = c.clu, h = c.h;
+    c.clu = k && Number.isInteger(k.a) && k.a >= 0 && Math.abs(k.full - k.rest) > 0.1 ? k : null;
+    c.h = Array.isArray(h) && h.length === 7 && h.every((b) => Number.isInteger(b)) && h[1] >= 0 ? h : null;
+    return c;
+  }
 
   function padName(id) {
     if (/g923|c266|c267|c26d|c26e/i.test(id)) return 'Logitech G923';
@@ -213,6 +234,7 @@
     const settings = loadSettings();
     const out = {
       steer: 0, throttle: 0, brake: 0, shiftUp: false, shiftDown: false,
+      clutch: 0, hGear: undefined,      // clutch: 1 = a fondo · hGear: -1 = R, 0 = punto muerto, 1..6; undefined = sin palanca calibrada
       wheelRad: 0, reset: false, camera: false, pause: false, connected: false, source: 'keys',
     };
     // onGesture: una sola vez, dentro del primer toque de teclado/mouse (el volante no habilita audio en el navegador).
@@ -221,7 +243,10 @@
     // external: true = el menú lo dibuja el renderer a partir de `view`; acá no se muestra nada (ni hay mouse).
     // view: lo que tiene que verse (ver syncView); null al manejar.
     const api = { state: 'menu', settings, poll, onStart: null, onChange: null, onPause: null,
-      onGesture: null, onMenu: null, onUi: null, menuFocus: '', view: null, quick: null };
+      onGesture: null, onMenu: null, onUi: null, menuFocus: '', view: null, quick: null,
+      // palanca en H y embrague calibrados y con el volante conectado. shifterSeen: la palanca ya entró en alguna marcha desde
+      // que apareció el volante (desenchufada, el navegador no la distingue de "en punto muerto")
+      hasShifter: false, hasClutch: false, shifterSeen: false };
     // onUi(kind, dir): opcional, en cada interacción del menú, la pausa y la calibración (para los sonidos).
     //   'move' | 'change' (dir = +1 | -1) | 'select' | 'back' | 'open'. Cada tipo, a lo sumo 12 veces por segundo.
     const uiLast = {};
@@ -258,7 +283,24 @@
     let padKey = '';                // index + id del pad elegido
     let cal = null;
     let firstRaw = [], moved = [], prevBtn = [], edge = [];
-    let anyEdge = -1;               // primer botón recién apretado en este frame
+    let anyEdge = -1;               // primer botón recién apretado en este frame (los de la palanca no cuentan)
+    let rawEdge = -1;               // lo mismo, contándolos
+    let lever = [];                 // lever[i] = el botón i es una posición de la palanca: no dispara nada más
+    const hKnown = () => (pad && H_WHEEL.test(pad.id) && pad.buttons.length > 18 ? H_KNOWN : null);
+
+    // Botones reservados. Sin palanca calibrada se reservan igual los del mapa conocido, salvo los que ya tengan otro uso.
+    function refreshLever() {
+      lever = [];
+      const mine = cal && cal.h, h = mine || hKnown() || [];
+      for (const b of h) {
+        if (b < 0) continue;
+        const used = (cal && BUTTON_KEYS.some((k) => cal[k] === b)) || settings.nextCarBtn === b;
+        if (mine || !used) lever[b] = true;
+      }
+      api.hasShifter = !!(pad && cal && cal.h);
+      api.hasClutch = !!(pad && cal && cal.clu && cal.clu.a < pad.axes.length);
+      api.shifterSeen = false;
+    }
 
     function choosePad() {
       let list = null;
@@ -277,7 +319,7 @@
     function readPad() {
       const p = choosePad();
       const key = p ? p.index + '|' + p.id : '';
-      anyEdge = -1;
+      anyEdge = rawEdge = -1;
       if (key !== padKey) {
         const had = padKey !== '';
         padKey = key;
@@ -286,14 +328,15 @@
         firstRaw = p ? Array.from(p.axes) : [];
         moved = firstRaw.map(() => false);
         prevBtn = p ? Array.from(p.buttons, btnDown) : [];
-        introPad = prevBtn.indexOf(true) >= 0;       // el navegador muestra el volante recién con el primer botón
         edge = prevBtn.map(() => false);
         if (p) {
           const c = store.get(CAL_PREFIX + p.id);
-          if (validCal(c)) { cal = c; out.source = 'wheel'; }
+          if (validCal(c)) { cal = extrasOf(c); out.source = 'wheel'; }
         } else if (had) {
           out.source = 'keys';
         }
+        refreshLever();
+        introPad = prevBtn.some((d, i) => d && !lever[i]);       // el navegador muestra el volante recién con el primer botón
         out.connected = !!p;
         hand = p ? 'wheel' : 'keys';
         disarm();
@@ -309,7 +352,9 @@
       }
       for (let i = 0; i < p.buttons.length; i++) {
         const d = btnDown(p.buttons[i]);
-        edge[i] = d && !prevBtn[i];
+        const fresh = d && !prevBtn[i];
+        if (fresh && rawEdge < 0) rawEdge = i;
+        edge[i] = fresh && !lever[i];
         if (edge[i] && anyEdge < 0) anyEdge = i;
         prevBtn[i] = d;
       }
@@ -329,7 +374,7 @@
 
     const K_LEFT = ['ArrowLeft', 'KeyA'], K_RIGHT = ['ArrowRight', 'KeyD'];
     const K_THR = ['ArrowUp', 'KeyW'], K_BRK = ['ArrowDown', 'KeyS'];
-    const DRIVE_KEYS = new Set([...K_LEFT, ...K_RIGHT, ...K_THR, ...K_BRK]);
+    const DRIVE_KEYS = new Set([...K_LEFT, ...K_RIGHT, ...K_THR, ...K_BRK, 'KeyV']);      // V = embrague
     const down = (list) => held.has(list[0]) || held.has(list[1]);
     const clearQueued = () => { qUp = qDown = qReset = qCam = false; };
 
@@ -344,6 +389,7 @@
       }
       if (e.repeat && stale.has(code)) { e.preventDefault(); return; }
       if (api.state === 'driving') {
+        if (DRIVE_KEYS.has(code) && isH(settings.body)) { e.preventDefault(); return; }      // de palanca: el teclado no maneja
         if (DRIVE_KEYS.has(code)) { held.add(code); out.source = 'keys'; e.preventDefault(); return; }
         const once = !e.repeat;
         if (code === 'KeyE' || code === 'KeyX' || code === 'PageUp') { if (once) qUp = true; }
@@ -384,7 +430,7 @@
       else if (code === 'Tab') nav(e.shiftKey ? UP : DOWN);
       else if (isEnter) go('keys');
       else if (code === 'Home') toTop();
-      else if (api.state === 'paused') { uiEvent('back'); startDriving(); }      // Esc / P
+      else if (api.state === 'paused') resumeRace();      // Esc / P
       else toTop();                                         // Esc en el menú: al principio
     }
 
@@ -428,6 +474,8 @@
     }
 
     function startDriving() {
+      if (blocked()) { denied(); return; }
+      if (isH(settings.body)) out.source = 'wheel';      // aunque se haya arrancado con Enter
       wiz = null;
       qPause = false;
       kThr = kBrk = 0;
@@ -453,6 +501,20 @@
       else startDriving();
     }
 
+    // Volver al menú por código (el regreso al garage). No llama a onMenu: del auto se ocupa quien llama.
+    // Lo que venga apretado no cuenta hasta soltarlo: pedales, volante (disarm) y repetición de teclas (stale).
+    api.toMenu = () => {
+      if (api.state !== 'driving' && api.state !== 'paused') return false;
+      held.forEach((k) => stale.add(k));
+      qPause = false;
+      kSteer = kThr = kBrk = kClu = 0;
+      out.throttle = out.brake = out.clutch = 0;
+      out.shiftUp = out.shiftDown = out.reset = out.camera = out.pause = false;
+      setState('menu');
+      showMenu();
+      syncView();
+      return true;
+    };
     function backToMenu() {
       setState('menu');
       showMenu();
@@ -569,13 +631,40 @@
     // si render.js no trae filtros, los de siempre
     const FILTERS = [{ id: 'limpio', name: 'Clean' }, { id: 'casco', name: 'Helmet' }, { id: 'retro', name: "Broadcast '89" }, { id: 'fosforo', name: 'Phosphor' }];
 
+    // NG.GEARBOXES[id del auto] = { type: 'auto' | 'seq' | 'h', gears } (physics.js)
+    const BOX = { auto: 'Automatic', seq: 'Sequential', h: 'H-pattern' };
+    const boxOf = () => (NG.GEARBOXES && NG.GEARBOXES[settings.body]) || null;
+    function boxText() { const g = boxOf(); return g ? (BOX[g.type] || g.type) + (g.gears ? ' · ' + g.gears : '') : '-'; }
+    // Un auto de palanca se maneja con palanca y embrague, o no se maneja: ni levas ni teclado en su lugar.
+    // Se lo puede elegir y mirar igual en el menú. (La palanca en punto muerto vale: shifterSeen no bloquea.)
+    const isH = (id) => !!(NG.GEARBOXES && NG.GEARBOXES[id] && NG.GEARBOXES[id].type === 'h');
+    api.canDrive = (id) => !isH(id) || (api.hasShifter && api.hasClutch && !(api.state === 'driving' && out.source !== 'wheel'));
+    const blocked = () => !api.canDrive(settings.body);
+    function needs() {               // qué falta para manejar el auto elegido, o ''
+      return !blocked() ? '' : 'needs ' + (api.hasShifter ? 'clutch' : api.hasClutch ? 'shifter' : 'shifter and clutch');
+    }
+    const needsText = () => (blocked() ? 'H-pattern car · ' + needs() : '');
+    // Intento de arrancar uno bloqueado: con el volante a mano, lleva a SHIFTER & CLUTCH
+    function denied() {
+      const i = items.findIndex((it) => it.id === 'extras');
+      if (pad && i >= 0 && i !== fi) { setFocus(i); uiEvent('move'); } else uiEvent('back');
+    }
+    function resumeRace() {          // Esc, P o el botón de pausa
+      if (blocked()) { denied(); return; }
+      uiEvent('back');
+      startDriving();
+    }
+    const extrasText = () => (api.hasShifter ? (api.hasClutch ? 'Set' : 'Shifter only') : api.hasClutch ? 'Clutch only' : 'Not set');
+
     function settingItems() {       // las listas se leen cada vez: carrocerías y filtros nuevos aparecen solos
       checkLists();
       const L = [];
       const bodies = NG.BODIES, filters = NG.FILTERS || FILTERS;
       if (Array.isArray(bodies) && bodies.length) {
         L.push(pick('car', 'body', 'Body', bodies.map((b) => [nameOf(b), b.id]),
-          () => ((bodies.find((b) => b.id === settings.body) || {}).clase === 'lmp' ? 'LMP class' : 'Formula class')));
+          () => needs() || ((bodies.find((b) => b.id === settings.body) || {}).clase === 'lmp' ? 'LMP class' : 'Formula class')));
+        // la caja es del auto: se muestra, no se elige (el foco la saltea)
+        if (NG.GEARBOXES) L.push({ sec: 'car', id: 'gearbox', label: 'Gearbox', info: true, text: boxText });
       }
       L.push(pick('rivals', 'rivals', 'Level', [['Easy', 0.78], ['Normal', 0.86], ['Hard', 0.94], ['Fierce', 1.02], ['Brutal', 1.1], ['Impossible', 1.16]]));
       L.push(pick('rivals', 'density', 'Count', [['None', 0], ['Few', 8], ['Some', 16], ['Normal', 24], ['Many', 36], ['Swarm', 48]]));
@@ -591,11 +680,12 @@
       L.push(slide('wheel', 'ffbGain', 'Force', 0, 100, 5, 100, ' %'));
       L.push(pick('wheel', 'ffbInvert', 'Invert force', [['Off', false], ['On', true]], () => 'only if it pulls the wrong way'));
       L.push(pick('wheel', 'rangeDeg', 'Rotation', [['360°', 360], ['540°', 540], ['900°', 900]], () => 'lock to lock'));
-      L.push(pick('wheel', 'auto', 'Gearbox', [['Manual', false], ['Auto', true]]));
       L.push({ sec: 'wheel', id: 'nextCar', label: 'Next car button', verb: 'assign', run: startCapture, text: captureText,
         note: () => (capture.on ? 'same button again to clear it' : 'switch cars on the fly, or key B') });
       L.push({ sec: 'wheel', id: 'calibrate', label: 'Calibrate', verb: 'calibrate', run: () => startWizard(api.state),
         note: () => (pad ? 'about twenty seconds' : 'first, press a wheel button') });
+      L.push({ sec: 'wheel', id: 'extras', label: 'Shifter & clutch', verb: 'calibrate', text: extrasText,
+        run: () => startWizard(api.state, !!cal), note: () => (cal ? 'the rest of the calibration stays' : 'the wheel comes first') });
       return L;
     }
 
@@ -664,6 +754,7 @@
       if (!it.run || it.text) it.val = put(el('div', null, null, row.children[2]), valueText(it), 1);
       row.addEventListener('click', () => {
         setHand('keys');
+        if (it.info) return;
         const was = fi === i;
         setFocus(i);
         if (it.run) runItem(it, 'keys');
@@ -799,6 +890,8 @@
       ui.list.setAttribute('aria-activedescendant', 'ng-' + f.id);
     }
 
+    function markShut() { for (const it of items) if (it.row) it.row.classList.toggle('off', shut(it)); }
+
     // el valor nuevo entra rodando, como un número de cronometraje
     function roll(n, dir) {
       if (n && n.animate) n.animate([{ transform: 'translateY(' + dir * 110 + '%)' }, { transform: 'none' }],
@@ -823,6 +916,8 @@
       uiEvent('change', dir || (at(v) > at(settings[it.id]) ? 1 : -1));
       settings[it.id] = v;
       if (it.val) put(it.val, valueText(it), 1);
+      for (const x of items) if (x.info && x.val) put(x.val, x.text(), 1);      // la caja cambia con el auto
+      if (it.id === 'body' && items.length) { markShut(); hints(); }
       if (it === items[fi]) syncLower();
       if (dir && it.options) { roll(it.val, dir); roll(ui.lowVal, dir); }
       changed();
@@ -894,8 +989,9 @@
       if (hit >= 0) {
         const seen = QV.a >= 0.5 && api.quick;          // yéndose pero todavía a la vista: el toque ya cuenta
         if (!seen) {
-          quickRows = settingItems().filter((it) => !it.run && !QUICK_NO.includes(it.id));
+          quickRows = settingItems().filter((it) => !it.run && !it.info && !QUICK_NO.includes(it.id));
           if (!quickRows.length) return;
+          for (const it of quickRows) if (it.id === 'body') it.options = it.options.filter((o) => api.canDrive(o[1]) || o[1] === settings.body);
           quickI = Math.max(0, quickRows.findIndex((it) => it.id === quickId));
           quickText();
           QV.moveT = QV.changeT = 99; QV.moveDir = QV.changeDir = 0;
@@ -928,13 +1024,22 @@
 
     function nav(a) {
       const was = fi;
-      if (a === UP) setFocus(fi - 1);
-      else if (a === DOWN) setFocus(fi + 1);
-      else adjust(a === LEFT ? -1 : 1);
+      if (a === UP || a === DOWN) {
+        const d = a === UP ? -1 : 1;
+        let i = fi + d;
+        while (items[i] && items[i].info) i += d;      // las filas informativas se saltean
+        if (items[i]) setFocus(i);
+      } else adjust(a === LEFT ? -1 : 1);
       if (fi !== was) uiEvent('move');
     }
     function toTop() { if (fi > 0) uiEvent('back'); setFocus(0); }
-    function runItem(it, src) { uiEvent(it.id === 'menu' ? 'back' : 'select'); it.run(src); }
+    // START y RESUME de un auto bloqueado. Con un volante sin calibrar, START igual lleva a la calibración (que incluye la palanca).
+    const shut = (it) => (it.id === 'resume' || (it.id === 'start' && (!pad || !!cal || calDeclined))) && blocked();
+    function runItem(it, src) {
+      if (shut(it)) { denied(); return; }
+      uiEvent(it.id === 'menu' ? 'back' : 'select');
+      it.run(src);
+    }
     function go(src) {              // acelerador / Enter: acción enfocada; sobre un valor, arrancar o seguir
       const it = items[fi];
       runItem(it.run ? it : items[0], src);
@@ -944,13 +1049,17 @@
     function nextCar() {
       const L = NG.BODIES;
       if (!Array.isArray(L) || !L.length) return;
-      const id = L[(L.findIndex((b) => b.id === settings.body) + 1) % L.length].id;
+      let id = settings.body;
+      for (let k = 1, n = L.findIndex((b) => b.id === id); k <= L.length; k++) {
+        const next = L[(n + k) % L.length].id;
+        if (api.state !== 'driving' || api.canDrive(next)) { id = next; break; }      // en carrera saltea los que no se pueden manejar
+      }
       const it = items.find((x) => x.id === 'body');
       if (it) setValue(it, id, 1);
       else if (id !== settings.body) { settings.body = id; changed(); }
     }
     // un botón ya usado por la calibración (o la cruceta) no se puede asignar, y si coincide manda el otro
-    const taken = (i) => (!!cal && BUTTON_KEYS.some((k) => cal[k] === i)) || btnAct(i) >= 0;
+    const taken = (i) => (!!cal && BUTTON_KEYS.some((k) => cal[k] === i)) || btnAct(i) >= 0 || !!lever[i];
     const carEdge = () => settings.nextCarBtn >= 0 && edge[settings.nextCarBtn] === true && !taken(settings.nextCarBtn);
 
     function captureText() {
@@ -1012,12 +1121,12 @@
           else { say('← →', 'move'); say('enter', what); say('esc', 'back'); }
           return;
         }
-        const s = STEPS[wiz.step];
+        const s = wiz.steps[wiz.step];
         if (external && s.id === 'rest') say('any button or enter', 'done');
         if (s.optional) say('throttle', 'skip');
-        if (wiz.step >= 5) say('brake', 'back');
+        if (canBack()) say('brake', 'back');
         if (external && !wheel && wiz.step > 0 && btns[bi]) say('enter', btns[bi].label);
-        say('hold a button or esc', 'cancel', true);
+        say(s.gear === undefined ? 'hold a button or esc' : 'hold a paddle or esc', 'cancel', true);
         return;
       }
       if (capture.on) {
@@ -1027,7 +1136,8 @@
       }
       if (!items.length) return;             // manejando o en la entrada no hay menú (el volante puede aparecer igual)
       const it = items[fi], isVal = !it.run;
-      const verb = (it.run ? it : items[0]).verb;
+      // auto bloqueado: el acelerador lleva a calibrar la palanca, o (sin volante) no hay nada que ofrecer
+      const does = it.run ? it : items[0], verb = !shut(does) ? does.verb : pad ? 'shifter setup' : '';
       if (wheel && cal) {
         say('paddles', 'select');
         if (isVal) {
@@ -1042,8 +1152,8 @@
       } else {
         say('↑ ↓', 'select');
         if (isVal) say('← →', 'change'); else say('');
-        say('enter', verb);
-        if (api.state === 'paused') say('esc', 'resume');
+        if (verb) say('enter', verb); else say('');
+        if (api.state === 'paused') { if (!blocked()) say('esc', 'resume'); }
         else if (fi > 0) say('esc', 'back');
         if (external && api.state === 'paused') { say('R', 'reset'); say('C', 'camera'); say('B', 'next car'); say('E Q', 'gears'); }
       }
@@ -1058,41 +1168,48 @@
         put(ui.status, statusText(), 1, true);
         put(ui.caption, ui.captionText, 1, true);
       }
-      if (items.length) syncLower();
+      if (items.length) { markShut(); syncLower(); }
       hints();
     }
 
     function showMenu(focusId) {
       buildScreen('FFx4', [{ id: 'start', label: 'Start', verb: 'start', run: pressStart,
-        note: () => (pad && !cal && !(calDeclined && hand === 'keys') ? 'calibration first, twenty seconds'
+        note: () => needsText() || (pad && !cal && !(calDeclined && hand === 'keys') ? 'calibration first, twenty seconds'
           : hand === 'wheel' && pad ? 'press the throttle'
             : pad ? 'press enter' : 'enter, or press a wheel button') }].concat(settingItems()), focusId || 'start');
     }
 
     function showPaused(focusId) {
       const list = [{ id: 'resume', label: 'Resume', verb: 'resume', run: startDriving,
-        note: () => (hand === 'wheel' && pad ? 'the display warns of the next corner' : 'R reset, C camera, B next car, E Q gears') }].concat(settingItems());
+        note: () => needsText() || (hand === 'wheel' && pad ? 'the display warns of the next corner' : 'R reset, C camera, B next car, E Q gears') }].concat(settingItems());
       if (api.onMenu) list.push({ sec: 'session', id: 'menu', label: 'Main menu', verb: 'exit', run: backToMenu });
       buildScreen('FFx4', list, focusId || 'resume');   // la pausa se ve igual que el menú principal
     }
 
     // ---------- calibración ----------
-    function startWizard(origin) {
-      wiz = { origin, step: 0, done: false, data: {}, snap: null, phase: 0, axis: -1, peak: 0,
+    // extra = solo embrague y palanca, sobre la calibración que ya está
+    function startWizard(origin, extra) {
+      wiz = { origin, extra: !!extra, steps: [], step: 0, done: false, data: {}, snap: null, lever: -1, phase: 0, axis: -1, peak: 0,
         anchor: [], since: [], note: '', holdBtn: -1, holdT: 0 };
       setState('calibrating');
-      api.menuFocus = 'calibrate';
-      showStep();
+      api.menuFocus = wiz.extra ? 'extras' : 'calibrate';
+      restartWizard();
     }
     function restartWizard() {
-      wiz.step = 0; wiz.data = {}; wiz.snap = null; wiz.holdBtn = -1;
+      if (wiz.extra && pad && !cal) wiz.extra = false;       // apareció otro volante, sin calibrar
+      wiz.step = 0; wiz.snap = null; wiz.holdBtn = -1;
+      wiz.steps = wiz.extra ? EXTRA.slice() : STEPS.concat(EXTRA);
+      wiz.old = cal;
+      wiz.data = wiz.extra && cal ? Object.assign({}, cal, { clu: -1 }) : {};
       showStep();
     }
+    // freno = paso anterior, cuando el freno ya se conoce y el anterior no es de los ejes principales
+    const canBack = () => (wiz.extra ? wiz.step > 0 : wiz.step >= 5);
     function cancelWizard() {
       uiEvent('back');
       const origin = wiz.origin;
       if (!wiz.done) calDeclined = true;
-      const id = wiz.done || cal ? 'calibrate' : null;
+      const id = wiz.extra ? 'extras' : wiz.done || cal ? 'calibrate' : null;
       wiz = null;
       if (origin === 'paused') { setState('paused'); showPaused(id); }
       else { setState('menu'); showMenu(id); }
@@ -1100,7 +1217,8 @@
 
     // ---------- modelo para el renderer ----------
     // view = { rev, screen: 'menu'|'pause'|'calib', title, subtitle, notice, rows, focus, hint, calib }
-    //   rows: [{ id, section, label, value, kind: 'action'|'choice'|'slider', options: string[]|null, index, frac }]
+    //   rows: [{ id, section, label, value, kind: 'action'|'choice'|'slider', options: string[]|null, index, frac, disabled }]
+    //         disabled = va atenuada (START / RESUME de un auto que no se puede manejar con lo que hay)
     //         (en 'calib', los botones del paso, todos 'action')
     //   calib: null | { step, total, text, detail, level (-1..1), canSkip }
     // El mismo objeto siempre; rev sube solo si cambió algo que se ve. Los textos ya vienen como se muestran.
@@ -1114,9 +1232,9 @@
     function put1(o, k, v) { if (o[k] !== v) { o[k] = v; vDirty = true; } }
 
     function viewRow(it) {
-      const isAct = !!(it.run || it.fn);
+      const isAct = !!(it.run || it.fn || it.info);       // informativa: como una acción con valor, pero el foco no se para ahí
       return { id: it.id, section: upper(it.fn ? 'calibration' : it.sec || 'race'), label: upper(TOWER[it.id] || it.label), value: '',
-        kind: isAct ? 'action' : it.options ? 'choice' : 'slider', options: it.options ? it.options.map((o) => shown(it, o[0])) : null, index: -1, frac: 0 };
+        kind: isAct ? 'action' : it.options ? 'choice' : 'slider', options: it.options ? it.options.map((o) => shown(it, o[0])) : null, index: -1, frac: 0, disabled: false };
     }
     function syncView() {
       if (api.state === 'driving' || api.state === 'intro') { api.view = null; return; }
@@ -1126,7 +1244,7 @@
       put1(V, 'screen', calib ? 'calib' : api.state === 'paused' ? 'pause' : 'menu');
       put1(V, 'title', calib ? 'CALIBRATION' : 'FFx4');
       put1(V, 'subtitle', vStatus);
-      put1(V, 'notice', gestured ? '' : NOTICE);
+      put1(V, 'notice', (!calib && upper(needsText())) || (!gestured ? NOTICE : ''));      // lo que falta para manejar va primero
       if (src !== vSrc) {
         vSrc = src;
         V.rows = src.map(viewRow);
@@ -1135,6 +1253,7 @@
       }
       if (!calib) {
         for (let i = 0; i < items.length; i++) {
+          put1(V.rows[i], 'disabled', shut(items[i]));
           const it = items[i], raw = it.text ? it.text() : it.run ? null : settings[it.id];
           if (raw === vRaw[i]) continue;
           vRaw[i] = raw;
@@ -1151,11 +1270,12 @@
       put1(V, 'hint', hintText);
       put1(V, 'calib', calib ? VC : null);
       if (calib) {
-        put1(VC, 'step', Math.min(wiz.step + 1, STEPS.length));
+        put1(VC, 'total', wiz.steps.length);
+        put1(VC, 'step', Math.min(wiz.step + 1, wiz.steps.length));
         put1(VC, 'text', wizText);
         put1(VC, 'detail', wizNote || wizHint);
         put1(VC, 'level', Math.round(clamp(wizLevel, -1, 1) * 100) / 100);
-        put1(VC, 'canSkip', !wiz.done && !!STEPS[wiz.step].optional);
+        put1(VC, 'canSkip', !wiz.done && !!wiz.steps[wiz.step].optional);
       }
       if (vDirty) V.rev++;
       api.view = V;
@@ -1207,12 +1327,14 @@
     function showStep() {
       resetDetect();
       disarm();
-      const s = STEPS[wiz.step];
+      const s = wiz.steps[wiz.step];
+      wiz.stepT = performance.now();
+      if (s.id === 'clu' && pad) wiz.snap = Array.from(pad.axes);
       wizNote = ''; wizLevel = 0;
       let row = null;
       if (external) clearScreen();
       else {
-        const p = wizScreen('step ' + (wiz.step + 1) + ' of ' + STEPS.length, s.title);
+        const p = wizScreen('step ' + (wiz.step + 1) + ' of ' + wiz.steps.length, s.title);
         ui.hint = el('div', 'ng-hint ng-cut', null, p);
         const m = gauge(p, ['-1', '0', '+1']);
         ui.fill = m.fill;
@@ -1239,7 +1361,7 @@
       hints();
     }
 
-    function skipStep() { wiz.data[STEPS[wiz.step].id] = -1; nextStep(); }
+    function skipStep() { wiz.data[wiz.steps[wiz.step].id] = -1; nextStep(); }
     function prevStep() { uiEvent('back'); wiz.step--; showStep(); }
 
     function confirmRest() {
@@ -1250,13 +1372,29 @@
 
     function nextStep() {
       uiEvent('select');             // paso confirmado (si vino de un botón, ya avisó y no se repite)
+      const d = wiz.data, at = wiz.steps[wiz.step].id, base = wiz.steps.findIndex((s) => s.id === 'h1') + 1, map = hKnown();
+      if (at === 'h1') wiz.steps = wiz.steps.slice(0, base).concat(d.h1 < 0 ? [] : [EXTRA[2]]);      // sin 1ª no hay palanca
+      else if (at === 'h0') {        // 1ª y R como el mapa conocido: las demás se dan por sabidas
+        d.map = map && d.h1 === map[1] && (d.h0 < 0 || d.h0 === map[0]) ? map : null;
+        wiz.steps = wiz.steps.slice(0, base + 1).concat(d.map ? [] : GEARS);
+      }
       wiz.step++;
-      if (wiz.step < STEPS.length) { showStep(); return; }
-      const d = wiz.data;
+      if (wiz.step < wiz.steps.length) { showStep(); return; }
       const c = { steer: d.steer, thr: d.thr, brk: d.brk };
       BUTTON_KEYS.forEach((k) => { c[k] = d[k] == null ? -1 : d[k]; });
+      const h = d.h1 >= 0 ? d.map || [0, 1, 2, 3, 4, 5, 6].map((g) => (d['h' + g] >= 0 ? d['h' + g] : -1)) : null;
+      const clu = d.clu && d.clu !== -1 ? d.clu : null;
+      // en la calibración completa, saltear estos pasos deja lo que ya estaba
+      c.clu = clu || (wiz.extra ? null : wiz.old && wiz.old.clu) || null;
+      c.h = h || (wiz.extra ? null : wiz.old && wiz.old.h) || null;
+      if (c.h && c.h.some((b) => b >= 0 && BUTTON_KEYS.some((k) => c[k] === b))) c.h = null;      // un botón no puede ser las dos cosas
+      if (c.clu && [c.steer.a, c.thr.a, c.brk.a].includes(c.clu.a)) c.clu = null;
       cal = c;
-      if (BUTTON_KEYS.some((k) => c[k] === settings.nextCarBtn && c[k] >= 0)) { settings.nextCarBtn = -1; changed(); }
+      if (BUTTON_KEYS.some((k) => c[k] === settings.nextCarBtn && c[k] >= 0) || (c.h && settings.nextCarBtn >= 0 && c.h.includes(settings.nextCarBtn))) {
+        settings.nextCarBtn = -1;
+        changed();
+      }
+      refreshLever();
       out.source = 'wheel';
       hand = 'wheel';
       if (pad) store.set(CAL_PREFIX + pad.id, c);
@@ -1283,24 +1421,33 @@
         ui.mThr = meter('Throttle');
         ui.mBrk = meter('Brake');
         ui.mThr.style.left = ui.mBrk.style.left = '0';
+        if (cal.clu) { ui.mClu = meter('Clutch'); ui.mClu.style.left = '0'; }
         row = el('div', 'ng-row', null, p);
       }
-      const first = button(row, 'start', wiz.origin === 'paused' ? 'Resume' : 'Start', startDriving);
-      button(row, 'repeat', 'Repeat', () => startWizard(wiz.origin));
-      button(row, 'exit', 'Back', cancelWizard);
-      wizSay('Done', 'Try the wheel and pedals. If something does not match, repeat.');
-      selectButton(first);
+      const first = blocked() ? null : button(row, 'start', wiz.origin === 'paused' ? 'Resume' : 'Start', startDriving);
+      button(row, 'repeat', 'Repeat', () => startWizard(wiz.origin, wiz.extra));
+      const exit = button(row, 'exit', 'Back', cancelWizard);
+      wiz.lever = -2;
+      sayDone(undefined);
+      selectButton(first || exit);
       hints();
     }
 
-    function setBar(fill, v) {          // v en -1..1, desde el centro
+    function sayDone(g) {            // con palanca, el texto dice en qué marcha la ve
+      if (g === wiz.lever) return;
+      wiz.lever = g;
+      wizSay('Done', (g === undefined ? '' : 'Shifter: ' + (g < 0 ? 'reverse' : g === 0 ? 'neutral' : 'gear ' + g) + '. ') +
+        'Try the wheel and pedals. If something does not match, repeat.');
+    }
+
+    function setBar(fill, v) {         // v en -1..1, desde el centro
       const w = Math.abs(clamp(v, -1, 1)) * 50;
       fill.style.left = (v < 0 ? 50 - w : 50) + '%';
       fill.style.width = w + '%';
     }
 
     function wizardFrame(now) {
-      const s = STEPS[wiz.step];
+      const s = wiz.steps[wiz.step], isGear = s.gear !== undefined;
       const note = (t, bad) => {
         wizNote = bad ? upper(t) : '';           // al modelo van solo los avisos: tapan la indicación
         if (ui.note) { put(ui.note, t, 1, true); ui.note.classList.toggle('bad', !!bad); }
@@ -1309,7 +1456,8 @@
       if (ui.ok && ui.ok.off) { enable(ui.ok, true); selectButton(ui.ok); }
 
       // botón mantenido = cancelar (solo si se apretó dentro del asistente)
-      if (anyEdge >= 0) { wiz.holdBtn = anyEdge; wiz.holdT = now; }
+      // en los pasos de la palanca, solo con un botón ya conocido: una marcha puesta queda apretada
+      if (anyEdge >= 0 && (!isGear || BUTTON_KEYS.some((k) => wiz.data[k] === anyEdge))) { wiz.holdBtn = anyEdge; wiz.holdT = now; }
       else if (wiz.holdBtn >= 0) {
         if (!prevBtn[wiz.holdBtn]) wiz.holdBtn = -1;
         else if (now - wiz.holdT > CANCEL_MS) { cancelWizard(); return; }
@@ -1320,12 +1468,27 @@
         if (anyEdge >= 0) confirmRest();
         return;
       }
-      if (BUTTON_KEYS.includes(s.id)) {
-        if (anyEdge < 0) {      // los pedales ya se conocen: acelerador = saltar, freno = atrás
-          if (s.optional && press(thrP, wizPedal(wiz.data.thr), now)) skipStep();
-          else if (wiz.step >= 5 && press(brkP, wizPedal(wiz.data.brk), now)) prevStep();
-          return;
+      // los pedales ya se conocen: acelerador = saltar, freno = atrás
+      const isBtn = BUTTON_KEYS.includes(s.id);
+      if ((isBtn && anyEdge < 0) || isGear || (s.id === 'clu' && wiz.phase === 0)) {
+        if (s.optional && press(thrP, wizPedal(wiz.data.thr), now)) { skipStep(); return; }
+        if (canBack() && press(brkP, wizPedal(wiz.data.brk), now)) { prevStep(); return; }
+        if (isBtn) return;
+      }
+      if (isGear) {
+        const map = hKnown(), want = map ? map[s.gear] : -1;
+        let b = rawEdge;
+        if (b < 0 && want >= 0 && prevBtn[want] && now - wiz.stepT > HOLD_MS) b = want;      // ya estaba puesta esa marcha
+        if (b < 0) return;
+        if (BUTTON_KEYS.some((k) => wiz.data[k] === b)) { note('That button is already in use. Use the shifter.', true); return; }
+        for (let i = 0; i < wiz.step; i++) {                    // pasó de nuevo por una marcha ya aprendida
+          if (wiz.steps[i].gear !== undefined && wiz.data[wiz.steps[i].id] === b) return;
         }
+        wiz.data[s.id] = b;
+        nextStep();
+        return;
+      }
+      if (isBtn) {
         if (BUTTON_KEYS.slice(0, BUTTON_KEYS.indexOf(s.id)).some((k) => wiz.data[k] === anyEdge)) {
           note('That button is already in use. Try another.', true);
           return;
@@ -1347,6 +1510,7 @@
         a = -1;
         for (let i = 0; i < axes.length; i++) {
           if (!isSteer && i === wiz.data.steer.a) continue;
+          if (s.id === 'clu' && (i === wiz.data.thr.a || i === wiz.data.brk.a || i === 9)) continue;      // 9 = cruceta
           const d = Math.abs(axes[i] - snap[i]);
           if (isSteer && d > 0.9) continue;          // un salto así es un pedal, no un cuarto de vuelta
           if (d > best) { second = best; best = d; a = i; }
@@ -1364,7 +1528,7 @@
             return;
           }
           wiz.axis = a; wiz.peak = axes[a]; wiz.phase = 1; wiz.since[a] = now;
-          wizSay(s.id === 'thr' ? 'Release throttle' : 'Release brake', 'All the way.');
+          wizSay(s.id === 'thr' ? 'Release throttle' : s.id === 'brk' ? 'Release brake' : 'Release clutch', 'All the way.');
         }
       } else {
         const v = axes[a], dv = v - snap[a], dp = wiz.peak - snap[a];
@@ -1497,7 +1661,7 @@
         edge[settings.nextCarBtn] = false;
         anyEdge = edge.indexOf(true);
       }
-      if (api.state === 'paused' && cal && anyEdge >= 0 && edge[cal.pause]) { uiEvent('back'); startDriving(); return; }
+      if (api.state === 'paused' && cal && anyEdge >= 0 && edge[cal.pause]) { resumeRace(); return; }
       const st = api.state;
       const other = arrows(now, nav);
       if (other >= 0) {
@@ -1519,7 +1683,13 @@
     }
 
     // ---------- poll ----------
-    let seenSteer = 0, seenThr = 0, seenBrk = 0;
+    let seenSteer = 0, seenThr = 0, seenBrk = 0, seenClu = 0, kClu = 0;
+    function leverGear() {           // -1 = R, 0 = punto muerto, 1..6
+      const h = cal.h;
+      if (h[0] >= 0 && prevBtn[h[0]]) return -1;
+      for (let g = 1; g <= 6; g++) if (h[g] >= 0 && prevBtn[h[g]]) return g;
+      return 0;
+    }
 
     function poll() {
       const now = performance.now();
@@ -1539,7 +1709,10 @@
       kThr = approach(kThr, tThr, (tThr ? 4 : 8) * dt);
       kBrk = approach(kBrk, tBrk, (tBrk ? 4 : 8) * dt);
 
-      let wDeg = 0, wSteer = 0, wRad = 0, wThr = 0, wBrk = 0;
+      const tClu = held.has('KeyV') ? 1 : 0;
+      kClu = approach(kClu, tClu, 8 * dt);
+
+      let wDeg = 0, wSteer = 0, wRad = 0, wThr = 0, wBrk = 0, wClu = 0, gear;
       const wheel = pad && cal && cal.steer.a < pad.axes.length;
       if (wheel) {
         wDeg = clamp((pad.axes[cal.steer.a] - cal.steer.c) * cal.steer.s, -1, 1) * HALF_LOCK_DEG;
@@ -1547,10 +1720,12 @@
         wSteer = clamp(wDeg / half, -1, 1);
         wThr = pedal(cal.thr);
         wBrk = pedal(cal.brk);
-        const keysHeld = dir !== 0 || tThr || tBrk;
+        if (api.hasClutch) wClu = pedal(cal.clu);
+        if (cal.h) { gear = leverGear(); if (gear !== 0) api.shifterSeen = true; }
+        const keysHeld = dir !== 0 || tThr || tBrk || tClu;
         if (Math.abs(wDeg - seenSteer) > 4 || Math.abs(wThr - seenThr) > 0.03 || Math.abs(wBrk - seenBrk) > 0.03 ||
-            anyEdge >= 0) {
-          seenSteer = wDeg; seenThr = wThr; seenBrk = wBrk;
+            Math.abs(wClu - seenClu) > 0.03 || rawEdge >= 0) {
+          seenSteer = wDeg; seenThr = wThr; seenBrk = wBrk; seenClu = wClu;
           if (!keysHeld) out.source = 'wheel';
         }
       }
@@ -1563,6 +1738,8 @@
       }
       out.throttle = driving ? (useWheel ? wThr : kThr) : 0;
       out.brake = driving ? (useWheel ? wBrk : kBrk) : 0;
+      out.clutch = driving ? (useWheel ? wClu : kClu) : 0;
+      out.hGear = useWheel ? gear : undefined;      // con teclado la palanca no manda: quedaría clavado en punto muerto
 
       if (driving) {
         if (pad && anyEdge >= 0 && carEdge()) nextCar();
@@ -1575,20 +1752,23 @@
         }
         if (api.state === 'driving') {
           quickFrame(now, dt);
-          out.shiftUp = qUp; out.shiftDown = qDown; out.reset = qReset; out.camera = qCam;
+          const h = isH(settings.body);          // ni levas ni E/Q en un auto de palanca
+          out.shiftUp = qUp && !h; out.shiftDown = qDown && !h; out.reset = qReset; out.camera = qCam;
           clearQueued();
         } else {
-          out.throttle = out.brake = 0;
+          out.throttle = out.brake = out.clutch = 0;
         }
       } else if (api.state === 'intro') {
         introFrame(now);             // al pasar al menú, este cuadro no lo toca: los botones apretados ya no son flanco
       } else if (api.state === 'calibrating') {
         if (wiz.done) {
-          wizLevel = wThr > 0.03 ? wThr : wBrk > 0.03 ? wBrk : wSteer;      // un solo medidor: el pedal pisado o el volante
+          wizLevel = wThr > 0.03 ? wThr : wBrk > 0.03 ? wBrk : wClu > 0.03 ? wClu : wSteer;      // un solo medidor: el pedal pisado o el volante
+          sayDone(gear);
           if (wheel && ui.mSteer) {
             setBar(ui.mSteer, wSteer);
             ui.mThr.style.width = wThr * 100 + '%';
             ui.mBrk.style.width = wBrk * 100 + '%';
+            if (ui.mClu) ui.mClu.style.width = wClu * 100 + '%';
           }
           doneFrame(now);
         } else wizardFrame(now);

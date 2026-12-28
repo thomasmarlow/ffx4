@@ -66,7 +66,11 @@ const CAR_HALF = 1.0;              // medio ancho del auto
 const DEG450 = 450 * Math.PI / 180;
 
 const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
-const track = NG.createTrack({ seed, ds: 2 });
+// El túnel del garage no termina hasta poner la última marcha. ?nohold vuelve a la boca fija; ?nogarage, a la largada vieja.
+const HOLD = !/[?&]nohold\b/.test(location.search) && !/[?&]nogarage\b/.test(location.search);
+const RAM = !/[?&]noramales\b/.test(location.search);  // bifurcaciones (?noramales las apaga)
+const COR = { n: 1, l: 0, r: 0, lado: 0, ramal: -1, wIn: 0, wOut: 0 };
+const track = NG.createTrack({ seed, ds: 2, garageHold: HOLD, ramales: RAM });
 track.ensure(1500);
 
 const car = NG.createCar();
@@ -78,6 +82,33 @@ function ponerEnPista(s) {
   car.reset(smp.x, smp.z, smp.th);
   track.project(st.x, st.z, Math.floor(s / track.ds), proj);
 }
+// Garage: el auto arranca apagado en una losa al costado, se enciende tras un silencio y sale por una calle a la pista.
+// ?nogarage vuelve a la largada vieja, directo en pista.
+const CON_GARAGE = !/[?&]nogarage\b/.test(location.search);
+let G = track.garage && CON_GARAGE ? track.garage : null;      // se relee tras track.restart()
+// Regreso al garage sin recargar: banquina sostenida → se abre una puerta adelante → túnel corto que se apaga → menú en el garage.
+const sal = { banq: 0, espera: 0, p: 0, volver: false };
+const PUERTA = CON_GARAGE && !/[?&]nopuerta\b/.test(location.search) && !!track.restart;   // ?nopuerta la apaga
+function regresarAlGarage(porMenu) {
+  audio.setPaused(true); guardarSesion();
+  if (track.closeExit) track.closeExit();
+  track.restart(); track.ensure(1500);
+  G = track.garage && CON_GARAGE ? track.garage : null;
+  sal.banq = 0; sal.espera = 0; sal.p = 0; sal.volver = false;
+  if (G) ponerEnGarage(); else ponerEnPista(320);
+  if (music && music.garage) music.garage(false);
+  if (!porMenu && input.toMenu) input.toMenu();
+}
+const gar = { fase: 'no', t: 0, ign: -1, dur: 0, dentro: 0 };   // fase: 'no' | 'espera' (menú) | 'silencio' | 'encendido' | 'listo'
+globalThis.estelaGar = gar;                 // para mirar el arranque desde la consola
+const SILENCIO = 3.0;                      // s desde START hasta que gira el arranque (1,2 de fundido de música + silencio real)
+const LIM = { l: 0, r: 0 };
+function ponerEnGarage() {
+  car.reset(G.x, G.z, G.th, { engine: false });
+  track.project(st.x, st.z, Math.floor(G.s / track.ds), proj);
+  gar.fase = 'espera'; gar.t = 0; gar.ign = -1; gar.dentro = 1;
+}
+if (G) ponerEnGarage(); else
 ponerEnPista(320);   // la pista no existe detrás del origen: lugar para los rivales que vienen de atrás
 
 const traffic = NG.createTraffic({ track, count: 48,   /* máximo; el menú elige cuántos corren con setCount */ seed: seed ^ 0x9e3779b9 });
@@ -127,6 +158,7 @@ function guardarSesion() {
 globalThis.estelaSesiones = () => JSON.parse(localStorage.getItem('estela.sesiones') || '[]');
 addEventListener('pagehide', guardarSesion);
 
+let cajaBody = null;
 let fuente = 'keys', arrancado = false, ffbRampa = 0, camIdx = 0;
 const CAMS = ['cockpit', 'tcam', 'chase'];
 
@@ -142,8 +174,14 @@ function aplicarAjustes() {
 }
 aplicarAjustes();
 input.onStart = () => {
+  if (gar.fase === 'espera') {              // arranque en el garage: el motor está apagado, que no suene lo último que quedó de la pista
+    aud.ignition = -1; aud.rpm = 0; aud.throttle = 0; aud.speed = 0; aud.slip = 0; aud.garage = 1;
+    others[0].dist = others[1].dist = others[2].dist = 1e9;
+    audio.frame(0.016, aud);
+  }
   audio.resume(); audio.setPaused(false); aplicarAjustes(); if (music) music.resume();
   ffbRampa = 0;
+  if (gar.fase === 'espera') { gar.fase = 'silencio'; gar.t = 0; gar.musica = true; if (music && music.garage) music.garage(true); }
   if (!arrancado) { arrancado = true; traffic.stats.passed = 0; traffic.stats.passedBy = 0; sesion.inicio = performance.now(); }
 };
 input.onGesture = () => { if (music) music.resume(); audio.resume(); audio.setPaused(input.state !== 'driving'); aplicarAjustes(); };   // primer toque de teclado/mouse: habilita el sonido
@@ -157,7 +195,10 @@ input.onIntro = () => {
 };
 input.onIntroStart = () => { if (music && music.intro) music.intro(11); };   // el punto lleno cae a los 3,9–5,5 s, sobre el título quieto
 input.onUi = (k, d) => { if (music && music.ui) music.ui(k, d); };   // sonidos del menú: 'move' | 'change' | 'select' | 'back' | 'open'
-input.onMenu = () => { audio.setPaused(true); guardarSesion(); ponerEnPista(proj.s); };   // "Volver al menú" desde la pausa
+input.onMenu = () => {
+  if (PUERTA && track.restart) { regresarAlGarage(true); return; }    // el menú siempre es en el garage, con pista nueva
+  audio.setPaused(true); guardarSesion(); gar.fase = 'no'; gar.ign = -1; gar.dentro = 0; if (music && music.garage) music.garage(false); ponerEnPista(proj.s);
+};   // "Volver al menú" desde la pausa
 
 const inp = { steer: 0, throttle: 0, brake: 0, shiftUp: false, shiftDown: false, auto: false };
 const surf = { mu: 1, drag: 0, gN: 9.81 };
@@ -169,7 +210,19 @@ function proximaFrenada() {
   const nx = display.next, k0 = proj.k, kEnd = Math.min(k0 + 320, track.lastK - 2);
   nx.dir = 0; nx.grade = 0;
   if (track.nextZone) {                      // zonas con grado real (secuencia completa, auto real)
-    const z = track.nextZone(proj.s);
+    let z = null, enRamal = false;
+    if (RAM && track.corridors) {            // adentro de un ramal mandan las frenadas del ramal
+      track.corridors(proj.s, COR);
+      if (COR.n === 2 && COR.ramal >= 0) {
+        const a = Math.min(COR.wIn, COR.wOut), b = Math.max(COR.wIn, COR.wOut);
+        if (proj.d > a && proj.d < b) {
+          enRamal = true;
+          const rm = track.ramal(COR.ramal), zs = rm && rm.zonas;
+          if (zs) for (let q = 0; q < zs.length; q++) if (zs[q].sApex > proj.s) { z = zs[q]; break; }
+        }
+      }
+    }
+    if (!z && !enRamal) z = track.nextZone(proj.s);
     if (z && z.sApex - proj.s < 320 * track.ds) { nx.dir = z.dir; nx.kmh = z.vApex * 3.6; nx.dist = Math.max(0, z.sApex - proj.s); nx.grade = z.grade; }
     return;
   }
@@ -208,17 +261,47 @@ function anotarGolpe(vx0, vy0, r0) {
 
 function paredes() {
   // Pared a wallDist: rebote con poca restitución y roce; se corrige la posición.
-  const lim = (track.wallD ? track.wallD(proj.s) : track.wallDist) - CAR_HALF;
-  const ad = Math.abs(proj.d);
-  if (ad <= lim) return;
-  const sg = proj.d > 0 ? 1 : -1;
+  let lo, hi;
+  if (track.limits) { track.limits(proj.s, LIM); lo = LIM.l; hi = LIM.r; }
+  else { hi = track.wallD ? track.wallD(proj.s) : track.wallDist; lo = -hi; }
+  if (RAM && track.corridors) {              // bifurcación: el auto pertenece al corredor que contiene su d
+    track.corridors(proj.s, COR);
+    if (COR.lado !== 0) {
+      lo = COR.l; hi = COR.r;
+      if (COR.n === 2) {
+        const a = Math.min(COR.wIn, COR.wOut), b = Math.max(COR.wIn, COR.wOut);
+        if (proj.d > a - 1 && proj.d < b + 1 && (COR.lado > 0 ? proj.d > (COR.r + a) / 2 : proj.d < (COR.l + b) / 2)) { lo = a; hi = b; }
+      }
+    }
+  }
+  const tg = track.garage;
+  if (track.divider) {                      // muro separador: calle del garage, o la pared vieja al lado de la puerta de regreso
+    const dv = track.divider(proj.s);
+    if (dv === dv) {
+      const e = 0.15;
+      if (dv > 0) { if (proj.d > dv) lo = dv + e; else hi = dv - e; }
+      else if (proj.d < dv) hi = dv - e; else lo = dv + e;
+    }
+    // fondo de la losa: del lado de la calle no se retrocede más allá
+    if (tg && proj.s < tg.sAtras + 2.3 && proj.s > tg.sAtras - 4 && proj.d * tg.lado > Math.abs(tg.muro)) {
+      track.sample(proj.s, smp);
+      const tx = Math.cos(smp.th), tz = Math.sin(smp.th), pen = tg.sAtras + 2.3 - proj.s;
+      st.x += tx * pen; st.z += tz * pen;
+      const fx = Math.cos(st.psi), fz = Math.sin(st.psi);
+      const vt = (st.vx * fx - st.vy * fz) * tx + (st.vx * fz + st.vy * fx) * tz;
+      if (vt < 0) { st.vx -= vt * (fx * tx + fz * tz); st.vy -= vt * (-fz * tx + fx * tz); }
+      track.project(st.x, st.z, proj.k, proj);
+    }
+  }
+  lo += CAR_HALF; hi -= CAR_HALF;
+  let sg, pen;
+  if (proj.d > hi) { sg = 1; pen = proj.d - hi; } else if (proj.d < lo) { sg = -1; pen = lo - proj.d; } else return;
   track.sample(proj.s, smp);
   const nx = -Math.sin(smp.th) * sg, nz = Math.cos(smp.th) * sg;      // normal hacia afuera
   const tx = Math.cos(smp.th), tz = Math.sin(smp.th);
   const fx = Math.cos(st.psi), fz = Math.sin(st.psi);
   const vwx = st.vx * fx - st.vy * fz, vwz = st.vx * fz + st.vy * fx;
   const vn = vwx * nx + vwz * nz;
-  const pen = ad - lim;
   st.x -= nx * pen; st.z -= nz * pen;
   if (vn > 0) {
     const m = NG.CAR.mass;
@@ -241,28 +324,92 @@ function tick(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   last = now;
 
+  if (sal.volver) regresarAlGarage(false);
   const i = input.poll();
   const manejando = input.state === 'driving';
+  const tg0 = track.garage || null;
+  if (car.setGearbox && input.settings.body !== cajaBody) {     // cada auto trae su caja (automática, secuencial o H)
+    cajaBody = input.settings.body; car.setGearbox(cajaBody);
+    if (gar.fase === 'espera') ponerEnGarage();
+  }
   fuente = i.source;
   if (i.camera) camIdx = (camIdx + 1) % CAMS.length;
 
   golpe = 0; hit.x = 0; hit.y = 0; hit.yaw = 0;
   if (manejando) {
-    if (i.reset) { ponerEnPista(proj.s); sesion.resets++; }
+    if (i.reset && gar.fase !== 'silencio' && gar.fase !== 'encendido') {
+      if (gar.fase === 'listo' && proj.s < tg0.sSalida) { car.reset(G.x, G.z, G.th, { gear: 0 }); track.project(st.x, st.z, Math.floor(G.s / track.ds), proj); }
+      else ponerEnPista(proj.s);
+      sesion.resets++;
+    }
     inp.steer = i.steer; inp.throttle = i.throttle; inp.brake = i.brake;
-    inp.auto = !!input.settings.auto;
+    inp.auto = !!input.settings.auto;        // sin uso desde que la caja la define el auto (car.setGearbox)
     inp.shiftUp = i.shiftUp; inp.shiftDown = i.shiftDown;
+    // palanca en H y embrague: un auto en H solo se maneja con los dos calibrados (el menú no deja arrancar sin ellos)
+    const conH = !!(input.hasShifter && input.hasClutch);
+    inp.hGear = conH ? i.hGear : undefined;
+    inp.clutch = conH ? i.clutch : undefined;
+    inp.assist = !conH;
+    // garage: silencio → encendido → el control pasa al piloto (en punto muerto)
+    if (gar.fase === 'silencio') {
+      gar.t += dt;
+      if (gar.t >= SILENCIO && (!audio.audible || audio.audible() || gar.t >= SILENCIO + 10)) { /* sin audio habilitado enciende igual */ gar.fase = 'encendido'; gar.t = 0; { const E = NG.ignitionStages ? NG.ignitionStages(input.settings.body) : null; gar.burro = E ? E.burro : 0.35; gar.pleno = E && E.pleno ? E.pleno : 0; gar.golpe = null; } gar.dur = NG.ignitionDur ? NG.ignitionDur(input.settings.body) : 2.5; }
+    } else if (gar.fase === 'encendido') {
+      gar.t += dt; gar.ign = gar.t;
+      const agarra = NG.ignitionCatch ? NG.ignitionCatch(input.settings.body) : gar.dur;
+      if (gar.t >= agarra && !st.engineOn && car.setEngine) {
+        car.setEngine(true, 0); gar.golpe = false;
+      }
+      if (st.engineOn && gar.golpe === false && gar.t >= gar.pleno) {
+        // el rugido se llena: sacudón en el volante, proporcional al auto
+        gar.golpe = true;
+        const kk = NG.ignitionKick ? NG.ignitionKick(input.settings.body) : 0.7;
+        kickA = (0.5 + 0.7 * kk) * (Math.random() < 0.5 ? -1 : 1); kickS = Math.min(1, 0.6 + 0.6 * kk); kickT = 0;
+      }
+      if (gar.t >= gar.dur || (i.shiftUp && gar.t > 1)) {      // la leva de subir saltea el resto del encendido
+        if (!st.engineOn && car.setEngine) car.setEngine(true, 0);
+        inp.shiftUp = false; gar.fase = 'listo'; gar.t = 0; gar.ign = -1; }
+    } else if (gar.fase === 'listo') {
+      gar.t = st.gear === 0 && st.rpm < 5200 ? gar.t + dt : 0;                 // quieto en punto muerto: cuenta para el cartel
+      if (tg0 && proj.s > tg0.sFin) { gar.fase = 'no'; }
+    }
+    // túnel indefinido: la boca se fija recién cuando entra la última marcha
+    if (tg0 && tg0.abierto === false && gar.fase === 'listo' && track.releaseGarage && st.vx >= 200 / 3.6) track.releaseGarage(proj.s + 350, st.vx);   // a 200 km/h (se llega a la boca todavía acelerando);   // la boca nace ~1 km adelante, más allá de lo que se llega a ver: no "aparece", se llega
+    if (tg0 && gar.fase !== 'no') {
+      const x = tg0.abierto === false ? 1 : (tg0.sSalida + 40 - proj.s) / (tg0.sSalida + 40 - tg0.sCalle);
+      gar.dentro = x > 1 ? 1 : x < 0 ? 0 : x;
+      if (gar.musica !== false && proj.s > tg0.sSalida) { gar.musica = false; if (music && music.garage) music.garage(false); }
+    } else gar.dentro = 0;
+    // regreso al garage: un momento en la banquina abre una puerta adelante; adentro, el túnel se apaga y se vuelve al menú
+    if (PUERTA && track.openExit && gar.fase === 'no') {
+      const hwB = track.halfW ? track.halfW(proj.s) : track.halfWidth, ex = track.exit;
+      if (!ex) {
+        const enBanq = Math.abs(proj.d) > hwB + 1.0 && st.speed > 2 && !(track.paved && track.paved(proj.s, proj.d));   // un ramal no es banquina
+        sal.banq = enBanq ? sal.banq + dt : 0; sal.p = 0;
+        sal.espera -= dt;
+        if (sal.banq > 1.2 && sal.espera <= 0) { if (!track.openExit(proj.s, proj.d > 0 ? 1 : -1, st.vx)) sal.espera = 0.4; }
+      } else {
+        const adentro = proj.s > ex.sPuerta && proj.d * ex.lado > track.wallD(proj.s);
+        const fin = ex.sPuerta + 0.7 * (ex.sFin - ex.sPuerta);
+        sal.p = adentro ? Math.min(1, (proj.s - ex.sPuerta) / (fin - ex.sPuerta)) : 0;
+        if (adentro && (sal.p >= 1 || proj.s > ex.sFin - 6)) sal.volver = true;
+        else if (!adentro && proj.s > ex.sFin + 30) { track.closeExit(); sal.banq = 0; sal.espera = 1; }
+      }
+    }
     acc += dt;
     nFf = 0;
     const x0 = st.x, z0 = st.z;
     while (acc >= H) {
-      const fuera = Math.abs(proj.d) > (track.halfW ? track.halfW(proj.s) : track.halfWidth) + 0.4;
+      const hw = track.halfW ? track.halfW(proj.s) : track.halfWidth;
+      const enCalle = (!!tg0 && proj.s < tg0.sFin && proj.d * tg0.lado > hw - 2 && track.paved(proj.s, proj.d))   // losa, calle o cuña
+        || ((!!track.exit || RAM) && Math.abs(proj.d) > hw + 0.4 && track.paved(proj.s, proj.d));                         // carril de la puerta de regreso
+      const fuera = Math.abs(proj.d) > hw + 0.4 && !enCalle;
       surf.mu = fuera ? 0.55 : 1; surf.drag = fuera ? 3 : 0;   // m/s²
       // gravedad siempre hacia la pista: solo cambia la carga normal por curvatura vertical
       const kv = track.kapV ? track.kapV(proj.k) : 0;
       const gn = 9.81 + kv * st.vx * st.vx * (kv < 0 ? 0.5 : 1);   // los lomos descargan la mitad
       surf.gN = gn < 6 ? 6 : gn > 80 ? 80 : gn;
-      surf.s = proj.s; surf.d = proj.d;          // posición en pista: textura del piso (física)
+      surf.s = proj.s; surf.d = enCalle ? 0 : proj.d;   // posición en pista: textura del piso (física); la calle es lisa
       car.step(H, inp, surf);
       if (track.sectionSlope) {                  // sección cóncava: la pendiente lateral empuja hacia el eje
         const pend = track.sectionSlope(proj.s, proj.d);
@@ -284,7 +431,7 @@ function tick(now) {
   }
 
   // pista: siempre generada por delante, recortada por detrás
-  track.ensure(proj.k + 1200);
+  track.ensure(proj.k + (RAM ? 1600 : 1200));
   if (++recorte >= 120) { recorte = 0; track.trim(proj.k - 300); }
 
   // rivales (corren también en el menú, de fondo; no en pausa)
@@ -319,7 +466,9 @@ function tick(now) {
       const src = nFf > 0 ? ffTrama[Math.min(nFf - 1, Math.floor((q + 1) * nFf / 4) - 1 < 0 ? 0 : Math.floor((q + 1) * nFf / 4) - 1)] : st.ffb;
       const tk = kickT + dt * (q + 1) / 4;
       const kick = tk < 1 ? kickA * Math.exp(-tk / 0.14) + kickS * 0.7 * Math.exp(-tk / 0.28) * Math.sin(tk * 138) : 0;
-      const f = (src + kick) * g + topeF;
+      // el burro girando el motor: temblor grave en el volante hasta que agarra
+      const burro = gar.fase === 'encendido' && !st.engineOn && gar.t > gar.burro ? 0.09 * Math.sin((gar.t + dt * q / 4) * 69) : 0;
+      const f = (src + kick + burro) * g + topeF;
       ffCuatro[q] = f > 1 ? 1 : f < -1 ? -1 : f;
     }
     if (ffb.sendN) ffb.sendN(ffCuatro, i.wheelRad / DEG450, st.speed * 3.6, dt);
@@ -362,15 +511,20 @@ function tick(now) {
     const sat = Math.max(st.satF, st.satR);
     let slip = Math.max(0, Math.min(1, (sat - 0.92) / 0.45));
     slip = Math.max(slip, st.lockF || 0, (st.spinR || 0) * 0.8) * Math.min(1, st.speed / 8);
-    aud.gear = st.gear; aud.brake = st.brake; aud.ax = st.ax;
+    aud.gear = st.gearEq !== undefined ? st.gearEq : st.gear; aud.brake = st.brake; aud.ax = st.ax;
     aud.shunt = st.shunt; aud.shuntRpm = st.shuntRpm;   // sacudón de transmisión (física)
     aud.ay = st.ay; aud.lockF = st.lockF; aud.spinR = st.spinR; aud.lockR = st.lockR; aud.bump = st.bump; aud.kerb = st.kerb; aud.kapV = track.kapV(proj.k);
     const wD = track.wallD ? track.wallD(proj.s) : track.wallDist;
     aud.wallL = wD + proj.d; aud.wallR = wD - proj.d;   // m a cada pared (reflexiones)
     aud.rpm = st.rpm; aud.throttle = st.throttle; aud.speed = st.speed; aud.slip = slip;
-    aud.offTrack = Math.abs(proj.d) > (track.halfW ? track.halfW(proj.s) : track.halfWidth) + 0.4 && st.speed > 3;
-    aud.shift = st.gear !== marchaPrev; aud.impact = golpe; aud.body = input.settings.body; aud.cam = CAMS[camIdx];
-    aud.filter = input.settings.audioFilter || 'limpio'; aud.imageFilter = input.settings.filter || 'retro';   // modo de audio (o el que sigue a la imagen)
+    aud.offTrack = Math.abs(proj.d) > (track.halfW ? track.halfW(proj.s) : track.halfWidth) + 0.4 && st.speed > 3 && !(track.paved && track.paved(proj.s, proj.d));
+    // encendido: -1 = motor apagado (silencio), t ≥ 0 = segundos de arranque, null = motor normal · garage: 1 adentro → 0 afuera
+    aud.ignition = gar.fase === 'silencio' ? -1 : gar.fase === 'encendido' ? gar.ign : null; aud.garage = gar.dentro;
+    const cajaAuto = !!st.gearbox && st.gearbox.type === 'auto';          // con convertidor no hay cambio seco
+    aud.shift = !cajaAuto && st.gear !== marchaPrev && st.gear !== 0;
+    aud.converter = cajaAuto ? st.slip || 0 : 0; aud.shifting = cajaAuto ? st.shifting || 0 : 0; aud.lockup = cajaAuto ? st.lockup || 0 : 1;
+    aud.impact = golpe; aud.body = input.settings.body; aud.cam = CAMS[camIdx];
+    aud.filter = input.settings.audioFilter || 'auto'; aud.imageFilter = input.settings.filter || 'filamento';   // modo de audio (o el que sigue a la imagen)
     audio.frame(dt, aud);
   }
   marchaPrev = st.gear;
@@ -381,11 +535,15 @@ function tick(now) {
     mus.speed = st.speed; mus.rpm = st.rpm; mus.gear = st.gear;
     music.frame(dt, mus);
   }
-  display.gear = st.gear; display.kmh = st.speed * 3.6; display.rpm = st.rpm;
+  display.gear = st.gear; display.kmh = st.speed * 3.6;
+  display.rpm = gar.fase === 'encendido' && NG.ignitionRpm && !st.engineOn ? NG.ignitionRpm(input.settings.body, gar.ign) : st.rpm;   // el tablero sigue al arranque
   display.passed = traffic.stats.passed; display.passedBy = traffic.stats.passedBy;
   const contramano = manejando && st.vx > 8 && Math.cos(st.psi - track.th(proj.k)) < -0.3;
   msgT = contramano ? msgT + dt : 0;
-  display.msg = msgT > 1.5 ? 'WRONG WAY' : '';
+  display.msg = msgT > 1.5 ? 'WRONG WAY' : manejando && st.refused ? 'CLUTCH'
+    : gar.fase === 'listo' && gar.t > 5 ? (st.gearbox && st.gearbox.type === 'h' && !inp.assist ? 'CLUTCH · 1ST' : 'SHIFT UP') : '';
+  frame.garage = gar.fase === 'no' ? null : gar;   // render: recinto, luces y cámara del arranque
+  frame.salida = track.exit ? sal : null;          // puerta de regreso: sal.p = 0 → 1, cuánto se apagó el túnel
   proximaFrenada();
   // el menú se dibuja dentro de la escena 3D (así lo alcanza el filtro) si render e input lo soportan
   input.external = !!(R.drawsMenu && input.view !== undefined);
@@ -393,7 +551,7 @@ function tick(now) {
   frame.cars = sinRivales ? SIN_AUTOS : traffic.cars;
   frame.body = input.settings.body;
   frame.hit = hit;
-  frame.filter = input.settings.filter || 'retro'; frame.speedFx = input.settings.speedFx !== false;
+  frame.filter = input.settings.filter || 'filamento'; frame.speedFx = input.settings.speedFx !== false;
   frame.quick = input.quick || null;       // selector rápido en carrera (cruceta)
   frame.intro = input.state === 'intro' ? input.intro || null : null; frame.pointer = input.pointer || null;
   frame.wheelRad = i.wheelRad; frame.cam = input.state === 'menu' || input.state === 'intro' ? 'menu' : CAMS[camIdx]; frame.fov = input.settings.fov || 62;
@@ -463,6 +621,14 @@ addEventListener('keydown', (e) => {
     });
   }
 }
+// T / Shift+T: prueba la tipografía siguiente / anterior del menú, para la familia del filtro activo (queda guardada)
+addEventListener('keydown', (e) => {
+  if ((e.key !== 't' && e.key !== 'T') || e.metaKey || e.ctrlKey || e.altKey || input.state === 'driving' || !R.nextFont) return;
+  const nombre = R.nextFont(e.shiftKey ? -1 : 1);
+  const aviso = document.getElementById('aviso');
+  aviso.textContent = 'FONT · ' + String(nombre || '').toUpperCase(); aviso.style.display = 'flex'; aviso.dataset.v = '';
+  clearTimeout(aviso._t); aviso._t = setTimeout(() => { aviso.style.display = 'none'; }, 1800);
+});
 addEventListener('fullscreenchange', () => R.resize());
 addEventListener('resize', () => R.resize());
 R.resize();

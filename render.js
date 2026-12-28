@@ -1254,7 +1254,19 @@
     ['pez', 'Fisheye'], ['pezespejo', 'Fisheye Mirror'], ['mirilla', 'Keyhole'], ['cabeza', 'Head Cam'], ['pezdebil', 'Fisheye Weak'], ['pezenlace', 'Fisheye Link'], ['limite', 'Last Signal'],
     ['onboard', 'Onboard'], ['vivo', 'Onboard Live'],
     ['fosforo', 'Phosphor'], ['estela', 'Long Decay'], ['radar', 'P7 Radar'], ['monitor', 'Pit Monitor'],
-    ['casco', 'Helmet'], ['tubo', 'Tube 480i'], ['nocturno', 'Low Light'], ['ambar', 'Mono Amber'], ['anamorfico', 'Anamorphic']].map(([id, nombre]) => ({ id, nombre, name: nombre }));
+    ['casco', 'Helmet'], ['tubo', 'Tube 480i'], ['nocturno', 'Low Light'], ['ambar', 'Mono Amber'], ['anamorfico', 'Anamorphic']].map(([id, nombre]) => ({ id, nombre, name: nombre, tema: 'nitida' }));
+  // Familias: de acá salen el menú, su cinemática, la bajada a la butaca y el tono de la entrada. Un filtro nuevo se anota en una y hereda todo;
+  // el que no está en ninguna lista es de la nítida
+  const TEMAS = {
+    vectorial: ['vectorial', 'vectespejo', 'trazo'],
+    aire: ['retro', 'betacam', 'kinescopio'],
+    senal: ['senal', 'fantasma', 'deriva', 'lateral', 'encendido', 'microondas', 'visual', 'bloques', 'helicoptero', 'malenlace'],
+    monitores: ['monitor', 'radar', 'tubo', 'ambar'],
+    ojo: ['pez', 'pezespejo', 'mirilla', 'cabeza', 'pezdebil', 'pezenlace', 'limite', 'onboard', 'vivo', 'casco'],
+    fosforo: ['fosforo', 'estela', 'nocturno'],
+  };
+  for (const t in TEMAS) for (const f of NG.FILTERS) if (TEMAS[t].includes(f.id)) f.tema = t;
+  const TEMA = Object.fromEntries(NG.FILTERS.map((f) => [f.id, f.tema]));
   // Qué lleva cada uno. def = bloques de LENS_FS | curve = de qué perilla de FX sale la curvatura (kc la multiplica; con norm vale igual en
   // cualquier formato) | eye = exposición automática [perilla, mínimo, máximo, segundos] | lag = estela de luz por color (s) | streak = destello
   // horizontal (1) o vertical (2) | blocks = compresión en movimiento | ca = aberración | neck = la cabeza acusa los golpes | inset = el
@@ -1313,6 +1325,7 @@
   };
 
   const FX = {            // perillas de los filtros (todas en vivo, en R.options.fx)
+    start: 1,             // encendido: temblor del burro, golpe al agarrar y ralentí (0 = quieto, 2 = doble); vale con cualquier filtro
     shunt: 1,             // sacudón del auto entero al enganchar una marcha (0 = nada, 2 = doble); vale con cualquier filtro
     bump: 1,              // piso en la imagen: ondulaciones y pianos (0-2); las juntas no se ven, se sienten en el volante
     pull: 1,              // cuánto se abre o cierra el campo al acelerar o frenar fuerte (1 = hasta 2,2 grados; con los efectos de velocidad)
@@ -1843,12 +1856,126 @@
   // Texto de píxeles (NG.PIX, fuente.js). Las medidas se leen al momento: la fuente puede cambiar.
   // =====================================================================
   const INK = { cyan: '#c2a8ff', white: '#f1ecf4', orange: '#ff8a2a', red: '#ff3a26', dim: '#8f7bc4' };      // cyan: nombre viejo, hoy es lila
+  // Letra fina (o.fino), propia: un trazo de grosor parejo, con minúsculas. Mayúscula de 10 unidades, minúscula de 7, línea de base en y = 0.
+  // [avance, trazo SVG]. FK = celdas por unidad: así mide casi lo mismo que la de píxeles y entra en los mismos lugares
+  const FK = 0.86, FINA = {
+    ' ': [3.4, ''], a: [7.3, 'M1.2-5.7C1.8-6.6 2.7-7 3.7-7C5.2-7 6-6.1 6-4.6V0M6-4.2L3.6-3.9C1.6-3.6.8-2.9.8-1.8C.8-.7 1.6.1 2.9.1C4.7.1 6-1.2 6-2.8'],
+    b: [8, 'M1-10.6V0M1-3.45A3 3.55 0 0 1 7-3.45A3 3.55 0 0 1 1-3.45'], c: [6.8, 'M6.1-6.2C5.5-6.7 4.8-7 4-7C2.1-7 .8-5.5.8-3.4C.8-1.3 2.1.1 4 .1C4.8.1 5.6-.2 6.2-.7'],
+    d: [8, 'M6.9-10.6V0M6.9-3.45A3 3.55 0 0 1 .9-3.45A3 3.55 0 0 1 6.9-3.45'], e: [7.4, 'M.9-3.7H6.7C6.7-5.8 5.6-7 3.9-7C2.1-7 .8-5.6.8-3.45C.8-1.2 2.1.1 4.1.1C5.1.1 5.9-.2 6.5-.7'],
+    f: [4.3, 'M4.5-10.4C4.1-10.6 3.8-10.65 3.5-10.65C2.4-10.65 1.9-9.9 1.9-8.6V0M.3-6.9H4.1'], g: [8, 'M6.9-6.9V.2C6.9 2.2 5.7 3.2 3.8 3.2C2.8 3.2 2 2.95 1.3 2.5M6.9-3.45A3 3.55 0 0 1 .9-3.45A3 3.55 0 0 1 6.9-3.45'],
+    h: [7.3, 'M1-10.6V0M1-4C1-5.8 2.3-7 3.8-7C5.5-7 6.3-5.9 6.3-4.1V0'], i: [2, 'M1-6.9V0M1-9.7V-9.2'], j: [2.4, 'M1.4-6.9V1.3C1.4 2.6.8 3.2-.2 3.2M1.4-9.7V-9.2'],
+    k: [6.4, 'M1-10.6V0M5.8-6.9L1-2.9M2.8-4.4L6.2 0'], l: [2, 'M1-10.6V0'], m: [11.4, 'M1-6.9V0M1-4.2C1-5.9 2.1-7 3.5-7C5-7 5.7-6 5.7-4.3V0M5.7-4.2C5.7-5.9 6.8-7 8.2-7C9.7-7 10.4-6 10.4-4.3V0'],
+    n: [7.3, 'M1-6.9V0M1-4C1-5.8 2.3-7 3.8-7C5.5-7 6.3-5.9 6.3-4.1V0'], o: [7.9, 'M.8-3.45A3.15 3.55 0 0 1 7.1-3.45A3.15 3.55 0 0 1 .8-3.45'], p: [8, 'M1-6.9V3.1M1-3.45A3 3.55 0 0 1 7-3.45A3 3.55 0 0 1 1-3.45'],
+    q: [8, 'M6.9-6.9V3.1M6.9-3.45A3 3.55 0 0 1 .9-3.45A3 3.55 0 0 1 6.9-3.45'], r: [4.2, 'M1-6.9V0M1-3.9C1-5.9 2.1-7.1 3.9-6.85'], s: [5.9, 'M4.9-6.4C4.3-6.8 3.7-7 3-7C1.8-7 1-6.3 1-5.3C1-4.3 1.7-3.9 3-3.5C4.4-3.1 5.2-2.6 5.2-1.6C5.2-.6 4.3.1 3 .1C2.1.1 1.3-.2.7-.7'],
+    t: [4.6, 'M2-9V-1.7C2-.5 2.5.1 3.4.1C3.8.1 4.1 0 4.4-.1M.3-6.9H4.2'], u: [7.2, 'M.9-6.9V-2.8C.9-1 1.8.1 3.4.1C5 .1 6.2-1.1 6.2-2.9M6.2-6.9V0'], v: [6.2, 'M.3-6.9L3.1 0L5.9-6.9'], w: [9.8, 'M.4-6.9L2.6 0L4.9-6.7L7.2 0L9.4-6.9'],
+    x: [5.8, 'M.5-6.9L5.4 0M5.3-6.9L.4 0'], y: [6.3, 'M.3-6.9L3.2-.2M6-6.9L2.6 1.3C2.1 2.5 1.5 3.2.3 3.1'], z: [5.9, 'M.6-6.9H5.2L.5 0H5.4'],
+    A: [8.4, 'M.3 0L4.2-10L8.1 0M1.6-3.4H6.8'], B: [7.7, 'M1.1-10V0H3.9C5.9 0 7-1 7-2.7C7-4.3 5.9-5.2 3.9-5.2H1.1M3.7-5.2C5.5-5.2 6.4-6.2 6.4-7.6C6.4-9.1 5.5-10 3.7-10H1.1'], C: [9, 'M8.3-9C7.5-9.7 6.5-10.1 5.5-10.1C2.8-10.1.9-8 .9-5C.9-1.9 2.7.1 5.4.1C6.6.1 7.6-.2 8.4-.8'],
+    D: [9.8, 'M1.1-10V0H3.6C6.9 0 8.8-1.9 8.8-5.1C8.8-8.2 6.9-10 3.7-10Z'], E: [7, 'M6.1-10H1.1V0H6.3M1.1-5.2H5.7'], F: [6.6, 'M6-10H1.1V0M1.1-5H5.6'], G: [9.9, 'M8.6-9C7.7-9.8 6.7-10.1 5.6-10.1C2.8-10.1.9-8 .9-5C.9-1.9 2.7.1 5.5.1C6.8.1 7.9-.3 8.8-.9V-4.7H5.6'],
+    H: [9.4, 'M1.1-10V0M8.3-10V0M1.1-5.1H8.3'], I: [2.2, 'M1.1-10V0'], J: [4.7, 'M3.6-10V-2.5C3.6-.7 2.8.1 1.5.1C1 .1.6 0 .3-.2'], K: [7.7, 'M1.1-10V0M7-10L1.1-4.4M2.7-5.9L7.5 0'], L: [6.2, 'M1.1-10V0H5.8'], M: [11.8, 'M1.1 0V-10L5.9-1L10.7-10V0'],
+    N: [9.4, 'M1.1 0V-10L8.3 0V-10'], O: [11, 'M.9-5A4.6 5.1 0 0 1 10.1-5A4.6 5.1 0 0 1 .9-5'], P: [7.5, 'M1.1 0V-10H3.8C5.9-10 7-8.9 7-7.2C7-5.4 5.8-4.3 3.7-4.3H1.1'], Q: [11, 'M.9-5A4.6 5.1 0 0 1 10.1-5A4.6 5.1 0 0 1 .9-5M6.6-1.9L9.6 1.2'],
+    R: [7.8, 'M1.1 0V-10H3.8C5.9-10 7-8.9 7-7.2C7-5.4 5.8-4.3 3.7-4.3H1.1M4.2-4.3L7.3 0'], S: [7.5, 'M6.3-9.3C5.6-9.8 4.7-10.1 3.8-10.1C2.2-10.1 1.1-9.1 1.1-7.7C1.1-6.3 2.1-5.7 3.7-5.1C5.5-4.5 6.6-3.8 6.6-2.4C6.6-.9 5.4.1 3.6.1C2.5.1 1.5-.2.8-.8'],
+    T: [7.8, 'M.3-10H7.5M3.9-10V0'], U: [9.2, 'M1-10V-3.9C1-1.3 2.3.1 4.6.1C6.9.1 8.2-1.3 8.2-3.9V-10'], V: [8.2, 'M.3-10L4.1 0L7.9-10'], W: [13, 'M.4-10L3.4 0L6.5-9.6L9.6 0L12.6-10'], X: [7.5, 'M.6-10L7 0M7-10L.5 0'], Y: [7.6, 'M.3-10L3.8-4.6L7.3-10M3.8-4.6V0'], Z: [7.6, 'M.7-10H6.9L.6 0H7.1'],
+    0: [7.4, 'M.8-5A2.9 5.1 0 0 1 6.6-5A2.9 5.1 0 0 1 .8-5'], 1: [7.4, 'M1.8-8.4L4.4-10V0'], 2: [7.4, 'M1-7.9C1.1-9.3 2.2-10.1 3.6-10.1C5.2-10.1 6.2-9.1 6.2-7.6C6.2-6.1 5.3-4.9 3.9-3.5L.8 0H6.6'], 3: [7.4, 'M1.1-9.3C1.8-9.8 2.6-10.1 3.5-10.1C5-10.1 6-9.2 6-7.8C6-6.2 4.9-5.3 3-5.3H2.2M3-5.3C5.1-5.3 6.3-4.3 6.3-2.7C6.3-1 5.1.1 3.3.1C2.4.1 1.6-.1.9-.5'],
+    4: [7.4, 'M5 0V-10L.6-2.8H6.9'], 5: [7.4, 'M5.9-10H1.8L1.4-5.6C2-5.9 2.6-6 3.3-6C5.2-6 6.4-4.9 6.4-3.1C6.4-1.1 5.1.1 3.2.1C2.3.1 1.5-.1.9-.5'], 6: [7.4, 'M5.8-9.7C5.4-9.9 4.9-10.1 4.4-10.1C2.2-10.1.9-8 .9-4.6C.9-1.5 1.9.1 3.8.1C5.5.1 6.6-1.2 6.6-3C6.6-4.8 5.5-5.9 3.9-5.9C2.3-5.9 1-4.7.9-3.2'], 7: [7.4, 'M.8-10H6.6L2.6 0'],
+    8: [7.4, 'M3.7-5.3C2.1-5.6 1.2-6.5 1.2-7.7C1.2-9.1 2.2-10.1 3.7-10.1C5.2-10.1 6.2-9.1 6.2-7.7C6.2-6.5 5.3-5.6 3.7-5.3C1.8-5 .7-4 .7-2.6C.7-1 1.9.1 3.7.1C5.5.1 6.7-1 6.7-2.6C6.7-4 5.6-5 3.7-5.3'], 9: [7.4, 'M1.6-.3C2-.1 2.5.1 3 .1C5.2.1 6.5-2 6.5-5.4C6.5-8.5 5.5-10.1 3.6-10.1C1.9-10.1.8-8.8.8-7C.8-5.2 1.9-4.1 3.5-4.1C5.1-4.1 6.4-5.3 6.5-6.8'],
+    '.': [2.4, 'M1.2-.35V0'], ',': [2.4, 'M1.3-.3L.8 1.6'], ':': [2.4, 'M1.2-6.4V-6M1.2-.4V0'], ';': [2.4, 'M1.2-6.4V-6M1.3-.3L.8 1.6'], '\'': [2, 'M1-10.4V-7.6'], '’': [2, 'M1.2-10.4L.8-7.8'], '"': [3.6, 'M1-10.4V-7.6M2.6-10.4V-7.6'], '-': [4.3, 'M.7-3.7H3.6'], '–': [6, 'M.6-3.7H5.4'], '—': [8, 'M.6-3.7H7.4'],
+    '·': [4, 'M2-3.8V-3.45'], '/': [4.4, 'M4-10.6L.4 1.4'], '+': [7.4, 'M.9-4.2H6.5M3.7-7V-1.4'], '=': [7.4, 'M.9-5.4H6.5M.9-2.8H6.5'], '(': [3.4, 'M3-11C.6-8 .6-1.8 3 1.6'], ')': [3.4, 'M.4-11C2.8-8 2.8-1.8.4 1.6'], '!': [2.4, 'M1.2-10V-2.6M1.2-.35V0'], '?': [5.8, 'M.7-9.2C1.3-9.8 2-10.1 2.8-10.1C4.3-10.1 5.2-9.2 5.2-7.8C5.2-5.7 2.7-5.5 2.7-2.7M2.7-.35V0'],
+    '%': [10.6, 'M8.4-10L2.2 0M.8-7.6A1.9 2.4 0 0 1 4.6-7.6A1.9 2.4 0 0 1 .8-7.6M6-2.4A1.9 2.4 0 0 1 9.8-2.4A1.9 2.4 0 0 1 6-2.4'], '°': [4, 'M.6-8.6A1.4 1.4 0 0 1 3.4-8.6A1.4 1.4 0 0 1 .6-8.6'], '&': [8.4, 'M7.6-5C7.2-2 5.6.1 3.4.1C1.8.1.8-.9.8-2.4C.8-5.2 5.2-5.4 5.2-8C5.2-9.3 4.4-10.1 3.4-10.1C2.3-10.1 1.6-9.3 1.6-8.2C1.6-6.2 4.4-3.4 7.8 0'],
+    '←': [9, 'M8.2-3.7H.9M3.6-6.4L.9-3.7L3.6-1'], '→': [9, 'M.8-3.7H8.1M5.4-6.4L8.1-3.7L5.4-1'], '↑': [6.4, 'M3.2 0V-8.2M.6-5.6L3.2-8.2L5.8-5.6'], '↓': [6.4, 'M3.2-8.2V0M.6-2.6L3.2 0L5.8-2.6'], '×': [6.4, 'M1-6L5.4-1.4M5.4-6L1-1.4'],
+  };
+  const finaP = {};
+  const fina = (c) => FINA[c] || FINA[c.toLowerCase()] || FINA['·'];
+  const finaW = (s) => { let w = 0; for (const c of s) w += fina(c)[0]; return w * FK; };
+  function finaText(g, s, x, y, k, col, o) {      // y = borde de arriba de la mayúscula; o.track = aire extra entre letras, en unidades
+    const q = k * FK, tr = (o && o.track) || 0; if (o && o.align === 'right') x -= finaW(s) * k; else if (o && o.align === 'center') x -= finaW(s) * k / 2;
+    g.save(); g.translate(x, y + 10 * q); g.scale(q, q); g.strokeStyle = col; g.lineCap = g.lineJoin = 'round'; g.lineWidth = (o && o.peso) || (o && o.bold ? 0.84 : 0.62);
+    for (const c of s) { const [a, d] = fina(c); if (d) g.stroke(finaP[d] || (finaP[d] = new Path2D(d))); g.translate(a + tr, 0); }
+    g.restore();
+  }
+  // "FFx4" con esta letra, en la misma caja que ocupa la de píxeles: lo usan la entrada y el título, para que uno caiga justo sobre el otro
+  const finaName = (g, x, y, k, col, w) => { const q = k * 9 / (10 * FK); finaText(g, 'FFx4', x, y, q, col, { peso: 0.70, track: (w * k / (q * FK) - finaW('FFx4') / FK + 0.6) / 3 }); };
+
+  // ---------- tipografías a elegir para el menú (R.fonts, R.nextFont) ----------
+  // trazo y pixel son las propias. web = fuente abierta (OFL) de Fontsource, por el mismo CDN que three; sis = del sistema, con reemplazos.
+  // peso | aire = espacio extra entre letras, en em | k = tamaño, si la letra pide otro. Se cargan sin trabar nada: mientras tanto, o si no hay
+  // red, se dibuja con la primera de la lista
+  const LETRAS = {
+    trazo: { n: 'Trazo' }, pixel: { n: 'Pixel' },
+    selawik: { n: 'Selawik Light', web: 'selawik', peso: 300, sis: '"Segoe UI Light","Segoe UI"' },      // la hermana abierta de Segoe UI
+    opensans: { n: 'Open Sans Light', web: 'open-sans', peso: 300 }, source: { n: 'Source Sans Extralight', web: 'source-sans-3', peso: 200, aire: 0.01, k: 1.05 },
+    jost: { n: 'Jost Extralight', web: 'jost', peso: 200, aire: 0.015 }, josefin: { n: 'Josefin Sans Thin', web: 'josefin-sans', peso: 200, aire: 0.02 }, raleway: { n: 'Raleway Extralight', web: 'raleway', peso: 200, aire: 0.01 },
+    helvetica: { n: 'Helvetica Neue Ultralight', sis: '"HelveticaNeue-UltraLight","Helvetica Neue"', peso: 200, si: 'inter' }, inter: { n: 'Inter Extralight', web: 'inter', peso: 200 },
+    avenir: { n: 'Avenir Next Ultralight', sis: '"AvenirNext-UltraLight","Avenir Next"', peso: 200, si: 'jost', aire: 0.01 },
+    plexfina: { n: 'Plex Mono Extralight', web: 'ibm-plex-mono', peso: 200 }, barlow: { n: 'Barlow Condensed Extralight', web: 'barlow-condensed', peso: 200, aire: 0.03, k: 1.12 },
+    barlow3: { n: 'Barlow Condensed Light', web: 'barlow-condensed', peso: 300, aire: 0.03, k: 1.08 }, chakra: { n: 'Chakra Petch Light', web: 'chakra-petch', peso: 300 }, michroma: { n: 'Michroma', web: 'michroma', peso: 400 },
+    vt323: { n: 'VT323', web: 'vt323', peso: 400, k: 1.12 }, sharetech: { n: 'Share Tech Mono', web: 'share-tech-mono', peso: 400 }, space: { n: 'Space Mono', web: 'space-mono', peso: 400 }, oswald: { n: 'Oswald', web: 'oswald', peso: 400, aire: 0.02 },
+    archivo: { n: 'Archivo Narrow', web: 'archivo-narrow', peso: 500, aire: 0.01 }, b612: { n: 'B612 Mono', web: 'b612-mono', peso: 400 }, plex: { n: 'Plex Mono Medium', web: 'ibm-plex-mono', peso: 500 },
+    rajdhani: { n: 'Rajdhani', web: 'rajdhani', peso: 500, aire: 0.015, k: 1.08 }, semi: { n: 'Barlow Semi Condensed', web: 'barlow-semi-condensed', peso: 500, aire: 0.01 },
+  };
+  const LISTAS = {      // la primera es la de siempre
+    nitida: ['trazo', 'selawik', 'opensans', 'source', 'jost', 'josefin', 'raleway', 'helvetica', 'avenir', 'plexfina', 'barlow'],
+    vectorial: ['trazo', 'jost', 'barlow3', 'chakra', 'plexfina', 'michroma'], aire: ['pixel', 'vt323', 'oswald', 'archivo', 'space'], senal: ['pixel', 'vt323', 'space', 'plex', 'sharetech'],
+    monitores: ['pixel', 'b612', 'sharetech', 'vt323', 'plex'], ojo: ['pixel', 'rajdhani', 'semi', 'b612', 'sharetech'], fosforo: ['pixel', 'vt323', 'sharetech', 'b612', 'space'],
+  };
+  const letras = (() => {
+    const FLE = /[←→↑↓]/, FLE1 = /([←→↑↓])/, CLAVE = 'estela.fuentes', est = {}, L = { rev: 0 }; let guard = {};
+    try { guard = JSON.parse(localStorage.getItem(CLAVE) || '{}') || {}; } catch (e) { guard = {}; }
+    const lz = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+    const css = (id, px) => LETRAS[id].peso + ' ' + px + 'px "ng-' + id + '",' + (LETRAS[id].sis ? LETRAS[id].sis + ',' : '') + 'sans-serif';
+    // una fuente está lista cuando se midió: tamaño para que la mayúscula mida lo mismo que la nuestra (8,6 celdas), sin pasarse de ancho
+    const medir = (id) => {
+      lz.font = css(id, 100); lz.letterSpacing = '0px';
+      const alto = lz.measureText('H').actualBoundingBoxAscent || 70, F = LETRAS[id]; let z = 8.6 / alto * (F.k || 1);
+      const w = lz.measureText('RIVAL COUNT filter broadcast 89').width * z, tope = finaW('RIVAL COUNT filter broadcast 89') * 1.12; if (w > tope) z *= tope / w;
+      est[id] = { ok: true, z: z * 100, alto: alto * z, m: new Map() }; L.rev++;
+    };
+    // las del sistema no avisan si faltan: se compara el ancho contra dos genéricas
+    const hay = (id) => { const t = 'mmmwwwiii RQag 0189', a = (f) => { lz.font = '400 80px ' + f; return lz.measureText(t).width; }; return LETRAS[id].sis.split(',').some((q) => a(q + ',monospace') !== a('monospace') && a(q + ',serif') !== a('serif')); };
+    const cargar = (id) => {
+      const F = LETRAS[id]; if (!lz || est[id] || !F || !(F.web || F.sis)) return;
+      est[id] = { ok: false };
+      if (!F.web) { if (hay(id)) medir(id); else est[id].falta = true; return; }
+      if (typeof FontFace === 'undefined') return;
+      new FontFace('ng-' + id, `url(https://cdn.jsdelivr.net/fontsource/fonts/${F.web}@latest/latin-${F.peso}-normal.woff2) format("woff2")`, { weight: String(F.peso) }).load()
+        .then((f) => { document.fonts.add(f); medir(id); }, () => { if (F.sis && hay(id)) medir(id); else { est[id].falta = true; L.rev++; } });
+    };
+    const DEF = { nitida: 'helvetica', vectorial: 'plexfina', aire: 'pixel' };   // las elegidas (27/12); el resto, la primera de su lista
+    const id = (t) => { const q = LISTAS[t] || LISTAS.nitida; return q.includes(guard[t]) ? guard[t] : q.includes(DEF[t]) ? DEF[t] : q[0]; };
+    // con qué se dibuja ahora: la elegida, su reemplazo, o la propia mientras carga
+    L.de = (t) => { let k = id(t); cargar(k); if (est[k] && est[k].falta && LETRAS[k].si) { k = LETRAS[k].si; cargar(k); } return LETRAS[k].web || LETRAS[k].sis ? (est[k] && est[k].ok ? k : (LISTAS[t] || LISTAS.nitida)[0]) : k; };
+    L.lista = (t) => ({ tema: t, lista: (LISTAS[t] || LISTAS.nitida).map((k) => LETRAS[k].n), actual: LETRAS[id(t)].n });
+    L.otra = (t, d) => { const q = LISTAS[t] || LISTAS.nitida, n = q.length, i = (q.indexOf(id(t)) + (d < 0 ? -1 : 1) + n) % n; guard[t] = q[i]; L.rev++; for (const k of q) cargar(k); try { localStorage.setItem(CLAVE, JSON.stringify(guard)); } catch (e) { /* sin storage: dura lo que la sesión */ } return LETRAS[q[i]].n; };
+    L.traer = (t) => { for (const k of LISTAS[t] || LISTAS.nitida) cargar(k); };
+    L.ancho = (k, s) => { const E = est[k]; let w = E.m.get(s); if (w === undefined) { lz.font = css(k, 100); lz.letterSpacing = '0px'; w = lz.measureText(s).width / 100 * E.z + (LETRAS[k].aire || 0) * E.z * s.length; if (E.m.size > 800) E.m.clear(); E.m.set(s, w); } return w; };
+    // y = borde de arriba de la mayúscula, como las demás. En lienzo grande: medidas en px
+    L.dibujar = (g, k, s, x, y, sc, col, o) => {
+      const E = est[k], al = o && o.align; if (al === 'right') x -= L.ancho(k, s) * sc; else if (al === 'center') x -= L.ancho(k, s) * sc / 2;
+      g.font = css(k, E.z * sc); g.letterSpacing = ((LETRAS[k].aire || 0) * E.z * sc).toFixed(2) + 'px'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = col;
+      const base = y + (8.6 + E.alto) / 2 * sc;
+      if (!FLE.test(s)) g.fillText(s, x, base);
+      else for (const p of s.split(FLE1)) {                        // las flechas casi ninguna las trae: van con el trazo propio, para que no caigan en una de reemplazo más gorda
+        if (!p) continue; const w = L.ancho(k, p) * sc;
+        if (FLE.test(p)) finaText(g, p, x + (w - finaW(p) * sc * 0.9) / 2, base - 8.6 * sc * 0.95, sc * 0.9, col, { peso: LETRAS[k].peso < 350 ? 0.62 : 1.0 }); else g.fillText(p, x, base);
+        x += w;
+      }
+      g.letterSpacing = '0px';
+    };
+    // "FFx4" en la caja del nombre: w celdas de ancho y 9 de alto, para que el de la entrada caiga justo sobre el del título
+    L.nombre = (g, k, x, y, sc, col, w) => {
+      const E = est[k], z = Math.min(9 / E.alto, w / (L.ancho(k, 'FFx4') - (LETRAS[k].aire || 0) * E.z)) * sc; g.save(); g.translate(x, y + (9 * sc - E.alto * z) / 2);
+      g.font = css(k, E.z * z); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = col; g.letterSpacing = '0px'; const libre = w * sc - g.measureText('FFx4').width; g.letterSpacing = Math.max(0, libre / 3).toFixed(2) + 'px'; g.fillText('FFx4', 0, E.alto * z); g.letterSpacing = '0px'; g.restore();
+    };
+    return L;
+  })();
+
   const pixH = () => (NG.PIX ? NG.PIX.capH : 9);                              // alto de la mayúscula, en celdas
-  const pixW = (s, o) => (NG.PIX ? (o && o.small && NG.PIX.small || NG.PIX).measure(s, 1, o) : s.length * 7);    // ancho, en celdas
+  const pixW = (s, o) => (o && o.letra ? letras.ancho(o.letra, String(s)) : o && o.fino ? finaW(String(s)) : NG.PIX ? (o && o.small && NG.PIX.small || NG.PIX).measure(s, 1, o) : s.length * 7);    // ancho, en celdas
   // y = borde de arriba de la mayúscula. o: { align, bold }
   function pixText(g, s, x, y, scale, col, o) {
     s = String(s);
-    const F = NG.PIX && (o && o.small && NG.PIX.small || NG.PIX);       // small: la petisa, para rótulos
+    if (o && o.letra) { letras.dibujar(g, o.letra, s, x, y, scale, col, o); return; }
+    if (o && o.fino) { finaText(g, s, x, y, scale, col, o); return; }
+    const F = NG.PIX &&(o && o.small && NG.PIX.small || NG.PIX);       // small: la petisa, para rótulos
     if (F) { F.draw(g, s, x, y - F.capTop * scale, scale, col, Object.assign({ align: 'left' }, o)); return; }
     g.font = '600 ' + Math.round(scale * 11) + 'px Menlo,monospace'; g.fillStyle = col; g.textAlign = (o && o.align) || 'left'; g.textBaseline = 'alphabetic';
     g.fillText(s, x, y + scale * 8.5, pixW(s) * scale);
@@ -2237,7 +2364,7 @@
     const u = {
       uA: { value: 1 }, uAsp: { value: 1.6 }, uHz: { value: new THREE.Vector2(HOR, 0) }, uCam: { value: new THREE.Vector3(TN, EYE, 0) },      // tangente, alto del ojo, avance
       uBorn: { value: 0 }, uOpen: { value: 0 }, uWorld: { value: 0 }, uTone: { value: new THREE.Color() }, uAir: { value: 1 },
-      uC: { value: new THREE.Vector3() }, uX: { value: new THREE.Vector3() }, uY: { value: new THREE.Vector3() }, uR: { value: 1 }, uDef: { value: 1 }, uPh: { value: new THREE.Vector4() }, uGain: { value: 1 },
+      uFac: { value: 0 }, uCae: { value: 0 }, uC: { value: new THREE.Vector3() }, uX: { value: new THREE.Vector3() }, uY: { value: new THREE.Vector3() }, uR: { value: 1 }, uDef: { value: 1 }, uPh: { value: new THREE.Vector4() }, uGain: { value: 1 },
       uFoc: { value: 0 }, tW: { value: null }, uName: { value: 1 },      // desenfoque del mundo (px), su imagen, y presencia del nombre
       uT: { value: null }, uBox: { value: new THREE.Vector4() }, uTo: { value: new THREE.Matrix4() }, uK: { value: 0 }, uLit: { value: 0 }, uInk: { value: new THREE.Color() }, uWord: { value: 1 },
     };
@@ -2284,13 +2411,18 @@
     const NR = 720, ra = new Float32Array((NR + 1) * 6), ix = [];
     for (let i = 0; i <= NR; i++) { ra.set([i / NR * TAU, -1, 0, i / NR * TAU, 1, 0], i * 6); if (i < NR) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(ra, 3)); rg.setIndex(ix);
-    const thread = (mir) => mk(`uniform vec3 uC, uX, uY; uniform float uR, uDef; uniform vec4 uPh; varying float vS, vB, vH;
-      vec3 at(float a){
+    // acentos por familia: uFac = en cuántos tramos rectos se quiebra el hilo (vectorial) | uCae = cuánto se le va la luz de a tramos (señal débil)
+    const thread = (mir) => mk(`uniform vec3 uC, uX, uY; uniform float uR, uDef, uFac; uniform vec4 uPh; varying float vS, vB, vH, vA;
+      vec3 en(float a){
         float r = uR * (1.0 + uDef * (0.06 * sin(2.0 * a + uPh.x) + 0.025 * sin(3.0 * a - uPh.y)));
         float z = uR * uDef * (0.31 * sin(2.0 * a + uPh.z) + 0.05 * sin(3.0 * a + uPh.x * 0.7));
         return uC + (uX * cos(a) + uY * sin(a)) * r + cross(uX, uY) * z;
       }
-      void main(){
+      vec3 at(float a){
+        if (uFac < 0.5 || ${mir}) return en(a);
+        float p = 6.2831853 / uFac, k = floor(a / p) * p; return mix(en(k), en(k + p), (a - k) / p);
+      }
+      void main(){ vA = position.x;
         vec3 p = at(position.x), t = at(position.x + 0.004) - at(position.x - 0.004);
         float h = max(p.y, 0.0);
         ${mir ? 'p.y = -p.y; t.y = -t.y;' : ''}
@@ -2301,12 +2433,13 @@
         vS = position.y; vH = h;
         vB = (0.58 + 0.42 * sin(position.x + uPh.w) * min(uDef * 1.2, 1.0)) * smoothstep(0.7, 3.6, w) * mix(1.0, smoothstep(${mir ? '0.0, 0.95' : '-0.05, 0.80'}, end), min(uDef * 2.0, 1.0));     // lo que pasa junto al ojo se pierde
         gl_Position = ipos(p + n * position.y * hw * max(w, 0.02));
-      }`, `uniform float uA, uGain; uniform vec3 uTone; varying float vS, vB, vH;
+      }`, `uniform float uA, uGain, uCae, uDef; uniform vec4 uPh; uniform vec3 uTone; varying float vS, vB, vH, vA;
       void main(){
+        float va = 1.0 - 0.80 * uCae * min(uDef * 2.0, 1.0) * smoothstep(0.10, 0.75, sin(vA * 5.0 + uPh.x * 6.0) * sin(vA * 13.0 - uPh.y * 9.0) + 0.35 * sin(vA * 3.0 - uPh.z * 7.0));
         float d = vS * ${mir ? '9.0' : '12.5'}, s = 1.0 - vS * vS;
         float core = exp(-d * d * ${mir ? '0.30' : '0.55'}), halo = s * s / (1.0 + d * d * 0.55);
         vec3 c = mix(uTone, vec3(1.0, 0.96, 0.92), ${mir ? '0.15' : '0.45 * core'}) * core * ${mir ? '0.26 * exp(-vH * 0.9)' : '1.55'} + uTone * halo * ${mir ? '0.022' : '0.085'};
-        gl_FragColor = vec4(c * vB * uGain * uA, 1.0);
+        gl_FragColor = vec4(c * vB * va * uGain * uA, 1.0);
       }`, THREE.OneFactor, THREE.OneFactor);
     add(rg, thread(true), 904); add(rg, thread(false), 905);      // debajo de la placa del menú (910): al encender, el panel tapa la línea
 
@@ -2336,6 +2469,15 @@
         gl_FragColor = vec4(uInk * a * l * uWord * uA, 1.0);` : `float a = texture2D(uT, vUv).a * l * uA * uName;
         gl_FragColor = vec4(uInk * a, a);`}
       }`, THREE.OneFactor, mir ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor);
+    // la letra del nombre es la del menú que viene después
+    let letra = '';
+    function tema(t) {
+      u.uFac.value = t === 'vectorial' ? 36 : 0; u.uCae.value = t === 'senal' ? 1 : 0;
+      const l = letras.de(t); if (l === letra || I.on && I.tc > 3.2) return; letra = l;      // con el nombre ya a la vista no se le cambia la letra
+      const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+      if (l === 'trazo') finaName(g, MG * KT, MG * KT, KT, '#ffffff', W); else if (l !== 'pixel') letras.nombre(g, l, MG * KT, MG * KT, KT, '#ffffff', W); else pixText(g, 'FFx4', MG * KT, MG * KT, KT, '#ffffff', { bold: true });
+      tex.needsUpdate = true;
+    }
     const wordR = add(wg, word(true), 953), wordO = add(wg, word(false), 954);
 
     const I = { on: false, solid: false, ready: false, age: 0, tc: -1, hold: 0, still: 0, k: 0, lit: -1, foc: 0, out: 1, heat: 0, near: 0, px: 0, py: 0, x: 0, xV: 0, y: 0, yV: 0, wait: 0 };
@@ -2346,7 +2488,7 @@
     const to = (k, want, dt, w) => { const v = k + 'V', e = I[k] - want, d = Math.exp(-w * dt), b = I[v] + w * e; I[k] = want + (e + b * dt) * d; I[v] = (I[v] - w * b * dt) * d; };
     const X = u.uX.value, Y = u.uY.value, N = new THREE.Vector3(), Q = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
     return {
-      I, group, empty, u,
+      I, group, empty, u, tema,
       get lending() { return I.on && I.lit < NAME; },          // el nombre todavía lo pone la entrada
       // f = cuadro; prep() arma algo pesado y devuelve true si quedó trabajo; warm() calienta los shaders. Todo eso pasa en negro, antes de que nazca la luz
       begin(dt, f, prep, warmUp) {
@@ -2424,19 +2566,160 @@
   // filtro como todo lo demás. Las texturas se redibujan solo cuando cambia `rev`; el foco y el medidor se mueven por uniforms.
   // Unidades: 1 = medio alto de pantalla. Los paneles se arman en celdas de fuente (CELL).
   // =====================================================================
+  // Cómo se viste el menú en cada familia. fino = letra de un trazo; caso = todo en minúsculas; liso = sin placa ni filetes ni fallas de cinta: aire
+  // Cinemática del menú: planos fijados al auto (x adelante, y arriba, z derecha, en m; Z = medidas de la carrocería elegida). Cada uno va de
+  // p0 a p1 mirando de a0 a a1, parejo y muy lento, durante d segundos; entre plano y plano la imagen se va a negro y vuelve. El primero muestra
+  // el auto entero: con él se entra al menú y a él se vuelve al cambiar de modelo
+  const PLANOS = {
+    nitida: (Z) => [
+      { d: 11, f: [27, 25], p0: [Z.nose + 3.7, 0.66, 4.3], p1: [Z.nose + 3.1, 0.60, 4.7], a0: [Z.xf - 0.9, 0.44, 0], a1: [Z.xf - 1.1, 0.44, 0] },
+      { d: 9, f: [24, 24], p0: [Z.nose + 1.5, 0.40, 1.75], p1: [Z.nose + 1.2, 0.46, 2.05], a0: [Z.nose - 0.45, 0.42, 0.50], a1: [Z.nose - 0.60, 0.42, 0.50] },
+      { d: 9, f: [27, 27], p0: [Z.xf + 1.65, 0.42, 2.75], p1: [Z.xf + 0.85, 0.38, 3.05], a0: [Z.xf - 0.10, 0.40, Z.zf], a1: [Z.xf - 0.22, 0.42, Z.zf] },
+      { d: 10, f: [23, 23], p0: [Z.eye + 1.9, 0.98, 4.9], p1: [Z.eye + 0.8, 0.94, 5.1], a0: [Z.eye + 0.45, 0.66, 0], a1: [Z.eye + 0.05, 0.68, 0] },
+      { d: 10, f: [30, 30], p0: [Z.tail - 1.1, 1.85, 2.9], p1: [Z.tail - 0.2, 1.65, 3.4], a0: [Z.xr + 0.05, 0.60, 0], a1: [Z.xr + 0.40, 0.58, 0] },
+      { d: 10, f: [27, 27], p0: [Z.tail - 2.3, 0.58, 1.95], p1: [Z.tail - 2.5, 0.64, 1.45], a0: [Z.tail + 0.1, 0.56, 0.22], a1: [Z.tail + 0.1, 0.56, 0.08] },
+    ],
+    // Lámina técnica: vistas casi sin perspectiva (cámara a 40 m, lente larguísima; n = todo lo que hay antes se recorta). g = [rumbo, elevación] en
+    // grados: el dibujo gira de una vista a la otra en 2,8 s y se queda quieto. Costado, planta, costado de atrás, frente
+    vectorial: (Z) => [[90, 3], [90, 89.4], [148, 28], [180, 5], [32, 20], [0, 5]].map((g) => ({ d: 9, f: [8.0, 8.0], g, n: 33, a0: [(Z.nose + Z.tail) / 2, 0.45, 0], a1: [(Z.nose + Z.tail) / 2, 0.45, 0] })),
+    // Transmisión: cámaras de tribuna con trípode, lejos y con mucho tele. Zoom de operador, lento y parejo; se pincha la que sigue, en seco
+    aire: (Z) => [
+      { d: 11, f: [19, 13], p0: [15, 4.6, 10.5], p1: [15, 4.6, 10.5], a0: [0.6, 0.35, 0], a1: [0.3, 0.45, 0] },
+      { d: 9, f: [5.4, 4.6], n: 30, p0: [58, 2.2, 0.7], p1: [58, 2.2, 0.7], a0: [0, 0.55, 0], a1: [0, 0.60, 0] },
+      { d: 10, f: [15, 7.5], p0: [-13, 1.5, 10], p1: [-13, 1.5, 10], a0: [0, 0.6, 0], a1: [Z.tail + 0.4, 0.60, 0.2] },
+      { d: 10, f: [24, 24], p0: [6.5, 1.0, 7.5], p1: [7.5, 5.4, 6.5], a0: [0.4, 0.45, 0], a1: [0.2, 0.40, 0] },
+    ],
+    // Señal débil: tomas aéreas y de muy lejos, a pulso (v = cuánto busca el encuadre). Entre una y otra la señal se cae y vuelve
+    senal: (Z) => [
+      { d: 10, f: [15, 13], n: 14, v: 1, p0: [20, 17, 13], p1: [15, 18, 15], a0: [0.3, 0.3, 0], a1: [0.3, 0.3, 0] },
+      { d: 9, f: [8.5, 8.5], n: 24, v: 1, p0: [-37, 9, 9], p1: [-38, 8, 6], a0: [-0.3, 0.4, 0], a1: [-0.3, 0.5, 0] },
+      { d: 9, f: [13, 13], n: 18, v: 0.8, p0: [3, 29, 1.0], p1: [-2, 29, -0.8], a0: [0.2, 0, 0], a1: [0.2, 0, 0] },
+      { d: 9, f: [6, 5], n: 36, v: 1.2, p0: [54, 5, 1.4], p1: [54, 5, -0.4], a0: [0, 0.5, 0], a1: [0, 0.5, 0] },
+    ],
+    // Las cámaras de la pared de monitores: fijas. El monitor grande las va pinchando
+    monitores: (Z) => [
+      { d: 8, f: [30, 30], p0: [Z.nose + 3.2, 1.5, 4.4], p1: [Z.nose + 3.2, 1.5, 4.4], a0: [0.2, 0.42, 0], a1: [0.2, 0.42, 0] },
+      { d: 8, f: [26, 26], p0: [Z.tail - 4.2, 1.1, 1.6], p1: [Z.tail - 4.2, 1.1, 1.6], a0: [0, 0.55, 0], a1: [0, 0.55, 0] },
+      { d: 8, f: [30, 30], p0: [Z.xf + 0.9, 0.5, 3.0], p1: [Z.xf + 0.9, 0.5, 3.0], a0: [Z.xf - 0.1, 0.42, Z.zf], a1: [Z.xf - 0.1, 0.42, Z.zf] },
+      { d: 8, f: [36, 36], p0: [0.3, 8.6, 0.3], p1: [0.3, 8.6, 0.3], a0: [0.2, 0, 0], a1: [0.2, 0, 0] },
+      { d: 8, f: [24, 24], p0: [Z.nose + 6, 0.8, 0.5], p1: [Z.nose + 6, 0.8, 0.5], a0: [0, 0.55, 0], a1: [0, 0.55, 0] },
+    ],
+    // A bordo: camaritas atornilladas al auto, muy cerca y con lente abierta. La imagen se cierra y se abre como un diafragma
+    ojo: (Z) => [
+      { d: 9, f: [52, 52], p0: [Z.nose + 1.15, 0.95, 1.15], p1: [Z.nose + 1.05, 0.90, 1.30], a0: [Z.eye, 0.52, 0], a1: [Z.eye, 0.52, 0] },
+      { d: 9, f: [58, 58], p0: [Z.tail - 0.75, Z.top + 0.42, 0.75], p1: [Z.tail - 0.70, Z.top + 0.38, 0.60], a0: [Z.nose, 0.42, 0], a1: [Z.nose, 0.42, 0] },
+      { d: 9, f: [58, 58], p0: [Z.xf + 0.75, 0.62, 1.75], p1: [Z.xf + 0.65, 0.66, 1.80], a0: [Z.xr + 0.6, 0.48, 0.70], a1: [Z.xr + 0.6, 0.48, 0.70] },
+      { d: 9, f: [56, 56], p0: [Z.tail - 0.95, 0.30, 1.35], p1: [Z.tail - 0.95, 0.34, 1.25], a0: [Z.xr + 0.4, 0.58, 0], a1: [Z.xr + 0.4, 0.58, 0] },
+    ],
+    // Fósforo: el auto casi a oscuras y la cámara pasando de largo. El corte es en seco: la imagen anterior queda en la pantalla y se apaga sola
+    fosforo: (Z) => [
+      { d: 13, f: [38, 38], p0: [Z.nose + 1.2, 0.72, 4.3], p1: [Z.tail - 0.2, 0.72, 4.3], a0: [Z.nose - 0.2, 0.46, 0], a1: [Z.tail + 0.6, 0.50, 0] },
+      { d: 12, f: [36, 36], p0: [Z.nose + 1.0, 3.3, 1.5], p1: [Z.tail + 0.4, 3.3, 1.5], a0: [Z.nose - 0.8, 0.4, 0], a1: [Z.xr + 0.1, 0.4, 0] },
+      { d: 12, f: [27, 27], p0: [Z.tail - 2.6, 0.62, -2.6], p1: [Z.tail - 2.6, 0.62, 2.4], a0: [Z.tail + 0.6, 0.54, 0], a1: [Z.tail + 0.6, 0.54, 0] },
+    ],
+  };
+  // Cómo se tapa la imagen entre plano y plano: m = 0 negro, 1 barrido de mezcladora, 2 caen los renglones, 3 diafragma; a, b = s para irse y para volver
+  const PASO = { nitida: { m: 0, a: 0.75, b: 0.95 }, senal: { m: 2, a: 0.45, b: 0.70 }, ojo: { m: 3, a: 0.55, b: 0.70 } };
+  // luz de vidriera sobre el auto en el menú, por familia
+  const VIDRIERA = { fosforo: 0.45, vectorial: 0.6 };
+  // Del menú a la butaca. s = segundos. corte: [negro desde, abre desde], en partes de s: la imagen se apaga, y se enciende ya sentado (m: ver PASO). tecnico: la vista
+  // se acerca en línea recta y el recorte de adelante abre la carrocería, como un corte de plano. muro: la cámara entra en el monitor grande, que ya
+  // muestra lo que ve el piloto. Sin nada de eso, vuela
+  const BAJADA = {
+    nitida: { s: 1.5, corte: [0.34, 0.46] }, aire: { s: 1.1, corte: [0.42, 0.50], m: 1 }, senal: { s: 1.3, corte: [0.32, 0.46], m: 2 }, ojo: { s: 1.2, corte: [0.42, 0.50], m: 3 },
+    fosforo: { s: 1.0, corte: [0.001, 0.002, 0.003] }, vectorial: { s: 1.7, tecnico: true }, monitores: { s: 1.8, corte: [0, 0], muro: true }, otra: { s: 0.75 },
+  };
+  // caja = un monitor más: marco cerrado de los dos lados | fallas = cada cuánto falla la cinta, respecto de lo normal | velo = opacidad de la placa
+  const ESTILO = { nitida: { fino: 1, caso: 1, liso: 1 }, vectorial: { fino: 1 }, senal: { fallas: 0.35 }, monitores: { caja: 1 }, ojo: { velo: 0.88 }, fosforo: { fallas: 2.5 } };
+
+  // =====================================================================
+  // Pared de monitores (menú de la familia `monitores`): cinco cámaras fijas, chicas y a pocos cuadros por segundo, y una grande que las va
+  // pinchando. Se dibuja una sola vista por cuadro (la grande en los pares, una chica en los impares): cuesta menos que el menú de siempre.
+  // Vive en su propia escena, así el mundo no se dibuja además de fondo. e = 0 menú, 1 = el monitor grande llena la pantalla (ver BAJADA.muro)
+  // =====================================================================
+  function createMuro(THREE, renderer, samples) {
+    const esc = new THREE.Scene(), marco = new THREE.Group(), cam = new THREE.PerspectiveCamera(30, 1.78, 0.1, 100), ojo = new THREE.PerspectiveCamera(30, 1.78, 0.15, 8000);
+    const H = 0.9, G = 0.10, BH = 2 * H + G, TH = 3 * H + 2 * G, BASE = -TH / 2 - 0.22, uTime = { value: 0 }, uRaw = { value: 0 }, L = [];
+    esc.add(marco);
+    const rt = (w, h) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false });
+    const VS = 'uniform vec2 uSz; uniform float uH; varying vec2 vUv; varying float vH; void main(){ vUv = uv; vH = uH + position.y * uSz.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+    const FS = `uniform sampler2D uT; uniform vec2 uSz; uniform float uTime, uRaw, uOn, uTally, uMir, uLin; varying vec2 vUv; varying float vH;
+      void main(){
+        vec2 q = vUv * 2.0 - 1.0, c = q * (1.0 + 0.035 * dot(q.yx, q.yx) * (1.0 - uRaw)); vec2 uv = c * 0.5 + 0.5;
+        vec2 e = abs(q) * uSz * 0.5 - (uSz * 0.5 - 0.055); float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.045, px = fwidth(d);      // borde redondeado, en m
+        float in1 = mix(1.0 - smoothstep(-px, px, d + 0.012), 1.0, uRaw), filo = (1.0 - smoothstep(0.0, 0.006 + px, abs(d))) * (1.0 - uRaw);
+        vec3 t = min(texture2D(uT, uv).rgb, 5.0) * uOn;
+        float ln = 0.80 + 0.20 * cos(vUv.y * uLin * 6.2831853); ln = mix(ln, 1.0, smoothstep(0.25, 0.6, fwidth(vUv.y * uLin)));      // renglones; de lejos se funden, no hacen moaré
+        float roll = 1.0 + 0.05 * exp(-abs(fract(vUv.y + uTime * 0.09) - 0.5) * 14.0), vig = 1.0 - 0.30 * dot(q, q) * 0.5;
+        t = mix(t * ln * roll * vig * 1.12 + vec3(0.010, 0.009, 0.013) * uOn, t, uRaw);
+        vec3 k = t * in1 + mix(vec3(0.085, 0.080, 0.095), vec3(1.0, 0.36, 0.08) * 1.1, uTally) * filo;
+        if (uMir > 0.5) k *= 0.26 * exp(-vH * 1.5);
+        gl_FragColor = vec4(k, 0.0);
+      }`;
+    const pl = new THREE.PlaneGeometry(1, 1);
+    const tile = (w, h, lin) => {
+      const u = { uT: { value: null }, uSz: { value: new THREE.Vector2(1, h) }, uH: { value: 0 }, uTime, uRaw, uOn: { value: 0 }, uTally: { value: 0 }, uLin: { value: lin } };
+      const t = { h, rt: null, w, u, ms: [] };
+      for (const m of [0, 1]) {
+        const o = new THREE.Mesh(pl, new THREE.ShaderMaterial({ uniforms: Object.assign({ uMir: { value: m } }, u), vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+        o.frustumCulled = false; o.renderOrder = m ? 1 : 2; marco.add(o); t.ms.push(o);
+      }
+      L.push(t); return t;
+    };
+    const big = tile(0, BH, 270), chicos = [0, 1, 2, 3, 4].map(() => tile(384, H, 108));
+    let asp = 0, n = 0;
+    const M = {
+      on: false, e: 0, vf: 30, off: 0, scene: esc, cam, big, FOV: 30,
+      acomodar(a) {
+        if (a === asp) return; asp = a;
+        const w = H * a, g = G * a, W = 3 * w + 2 * g, at = (t, x, y) => { t.u.uSz.value.set(t.h * a, t.h); t.u.uH.value = y - BASE; t.ms[0].position.set(x, y, 0); t.ms[1].position.set(x, 2 * BASE - y, 0); t.ms[0].scale.set(t.h * a, t.h, 1); t.ms[1].scale.set(t.h * a, -t.h, 1); };
+        M.W = W; at(big, -W / 2 + BH * a / 2, TH / 2 - BH / 2);
+        for (let i = 0; i < 3; i++) at(chicos[i], W / 2 - w / 2, TH / 2 - H / 2 - i * (H + G));
+        for (let i = 0; i < 2; i++) at(chicos[3 + i], -W / 2 + w / 2 + (1 - i) * (w + g), -TH / 2 + H / 2);
+      },
+      // ref = cámara del menú (menú) o la última que tuvo (entrando al monitor); z = 1/tan de medio campo
+      ubicar(dt, z, drift) {
+        const e = M.e, B = big.ms[0].position, D0 = M.W * z / (2 * cam.aspect * 0.505), D1 = BH / 2 * z, D = D0 * Math.pow(D1 / D0, e), k = 1 - e;
+        uTime.value = (uTime.value + dt) % 1000; uRaw.value = sstep(0.45, 1, e);
+        marco.rotation.set(0.02 * k, (-0.20 + 0.035 * Math.sin(drift * 0.13)) * k, 0);
+        marco.position.set(-B.x * e, -B.y * e + 0.10 * k, -D * (1 + 0.012 * k * Math.sin(drift * 0.09)));
+      },
+      vista(r, mundo, P, Q, fov, cuerpo, t, near) {
+        ojo.fov = fov; ojo.aspect = asp; ojo.near = near || 0.15; ojo.updateProjectionMatrix();
+        ojo.position.copy(P).applyQuaternion(cuerpo.quaternion).add(cuerpo.position); ojo.quaternion.copy(cuerpo.quaternion).multiply(Q); ojo.updateMatrixWorld();
+        M.graba(r, mundo, ojo, t);
+      },
+      graba(r, mundo, c, t) { r.setRenderTarget(t.rt); r.render(mundo, c); t.u.uT.value = t.rt.texture; },
+      medida(w, h) {
+        const q = [[big, w, h], ...chicos.map((t) => [t, 384, Math.round(384 * h / w)])];
+        for (const [t, a, b] of q) if (!t.rt) t.rt = rt(a, b); else if (t.rt.width !== a || t.rt.height !== b) t.rt.setSize(a, b);
+      },
+      // qué toca en este cuadro: -1 = la grande, 0..4 = una chica
+      turno() { n++; return n % 2 ? -1 : (n >> 1) % 5; },
+      luz(dt, k) { for (const t of L) if (t.u.uT.value) t.u.uOn.value += (1 - t.u.uOn.value) * ease(dt, 0.25); chicos.forEach((t, i) => { t.u.uTally.value += ((i === k ? 1 : 0) * (1 - M.e) - t.u.uTally.value) * ease(dt, 0.12); }); },
+      chicos, suelta() { for (const t of L) if (t.rt) { t.rt.dispose(); t.rt = null; t.u.uT.value = null; t.u.uOn.value = 0; } },
+    };
+    return M;
+  }
+  const pixW0 = pixW, pixWrap0 = pixWrap;
   function createMenu(THREE, renderer, scene) {
+    const est = () => ESTILO[M.tema] || NADA0, NADA0 = {};
+    const kase = (s) => { s = String(s === undefined || s === null ? '' : s); return (est().caso ? s.toLowerCase() : s).replace(/\b(\w)\1x(\d{1,2})\b/gi, (_, a, n) => a.toUpperCase() + a.toUpperCase() + 'x' + n); };
+    const sty = (o) => (M.letra === 'pixel' ? o : Object.assign({}, o, M.letra === 'trazo' ? { fino: true } : { letra: M.letra }));
+    const pixW = (s, o) => pixW0(kase(s), sty(o)), pixWrap = (s, w, o) => pixWrap0(kase(s), w, sty(o));
     const CELL = 0.0076, CW = 200, K = 4;       // tamaño de celda, celdas de ancho del panel, px de textura por celda
     const INK = { cyan: '#bdb8ab', white: '#f4f0e4', orange: '#ff8a2a', red: '#ff8a2a', dim: '#807c72' };      // solo blanco (pleno, medio, apagado) y naranja, sobre negro
     const PAD = 8, HT = 40, HD = 50;            // celdas: margen, alto del título, alto del detalle
     const root = new THREE.Group(), left = new THREE.Group(), mid = new THREE.Group();
     root.visible = false; root.add(left, mid); scene.add(root);
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const uPM = { value: new THREE.Matrix4() };
     // color premultiplicado; el alfa de la escena queda "propio": ni estrías ni túnel sobre el menú (ver alfa de msRT)
     const mk = (fs, uniforms, dim) => new THREE.ShaderMaterial({
-      uniforms: Object.assign({ uA: { value: 0 } }, uniforms), depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+      uniforms: Object.assign({ uA: { value: 0 }, uPM }, uniforms), depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: dim ? THREE.ZeroFactor : THREE.OneFactor, blendDst: dim ? THREE.SrcAlphaFactor : THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: dim ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = uPM * modelViewMatrix * vec4(position, 1.0); gl_Position.z = 0.0; }'.replace('void', 'uniform mat4 uPM; void'),      // proyección propia (ver update); z = 0: no lo recorta el plano cercano
       fragmentShader: 'uniform float uA; varying vec2 vUv;\n' + fs,
     });
     const sheet = (wc, hc) => {                  // lienzo de wc x hc celdas
@@ -2466,14 +2749,16 @@
     const dim = plane(root, 1, 1, dimM, 900); dim.scale.set(12, 8, 1); dim.position.z = -0.5;
 
     // placa: negro translúcido que se pierde hacia el centro, con filo blanco a la izquierda y renglones tenues
-    const plateM = mk(`uniform float uSoft; uniform vec2 uCells;
+    const uLiso = { value: 0 };                  // 1 = estilo liso: la placa es solo una sombra, y el foco un filete corto
+    const plateM = mk(`uniform float uSoft, uLiso, uVelo; uniform vec2 uCells;
       void main(){
         vec2 p = vUv * uCells; float x = vUv.x, y = min(vUv.y, 1.0 - vUv.y);
         float body = mix(1.0, 1.0 - smoothstep(0.84, 1.0, x), uSoft) * smoothstep(0.0, 0.02, y);
         float edge = exp(-abs(p.x - 1.5) * 1.6) + (1.0 - uSoft) * exp(-abs(uCells.x - p.x - 1.5) * 1.6);
         float ends = exp(-min(p.y, uCells.y - p.y) * 1.8) * mix(1.0, 1.0 - smoothstep(0.1, 0.95, x), uSoft);
-        gl_FragColor = vec4(vec3(0.0045, 0.0042, 0.0038) * body + vec3(0.36, 0.34, 0.30) * (edge * 0.75 + ends * 0.55), 0.95 * body + 0.05 * edge) * uA;
-      }`, { uSoft: { value: 1 }, uCells: { value: new THREE.Vector2(CW, 200) } });
+        gl_FragColor = vec4(vec3(0.0045, 0.0042, 0.0038) * body + vec3(0.36, 0.34, 0.30) * (edge * 0.75 + ends * 0.55), 0.95 * uVelo * body + 0.05 * edge) * uA;
+        if (uLiso > 0.5) gl_FragColor = vec4(0.0, 0.0, 0.0, 0.93 * smoothstep(0.0, 0.12, x) * mix(1.0, 1.0 - smoothstep(0.68, 1.0, x), uSoft) * smoothstep(0.0, 0.08, y)) * uA;
+      }`, { uLiso, uVelo: { value: 1 }, uSoft: { value: 1 }, uCells: { value: new THREE.Vector2(CW, 200) } });
     const PW = CW * 1.13, plate = plane(left, PW, 200, plateM, 910);
 
     const title = sheet(CW, HT), titleM = text(title, 0.80), titleO = plane(left, CW, HT, titleM, 940);
@@ -2487,21 +2772,23 @@
       void main(){
         float v = uTop + (1.0 - vUv.y) * uView;                 // renglones visibles: ventana sobre la textura
         float row = floor((1.0 - vUv.y) * uView), late = 0.07 * row / max(uView, 1.0) + 0.05 * fract(sin(row * 12.9898 + 4.1) * 43758.5453);
-        vec4 t = v < 0.0 || v > uTot ? vec4(0.0) : tap(uT, vec2(vUv.x, 1.0 - v / uTot));
+        vec4 t = tap(uT, vec2(vUv.x, 1.0 - v / uTot)) * step(0.0, v) * step(v, uTot);      // se lee siempre: adentro de una condición el borde agarraba el mipmap más chico y dejaba una raya
         float f = mix(1.0, smoothstep(0.0, 0.09, 1.0 - vUv.y), uEdge.x) * mix(1.0, smoothstep(0.0, 0.09, vUv.y), uEdge.y);
         gl_FragColor = vec4(t.rgb * uGain, t.a) * uA * f * tube(uFire - late);
       }`, Object.assign({ uFire: { value: 9 }, uT: { value: tower.t }, uTop: { value: 0 }, uView: { value: 1 }, uTot: { value: 1 }, uGain: { value: 1.05 }, uEdge: { value: new THREE.Vector2() } }, calm()));
     const towerO = plane(left, CW, 100, towerM, 940);
     // barra del foco: luz naranja que se desliza de renglón en renglón
-    const barM = mk(`void main(){ float x = vUv.x, y = abs(vUv.y - 0.5) * 2.0;
+    const barM = mk(`uniform float uLiso; void main(){
+        if (uLiso > 0.5) { float l = 1.0 - smoothstep(0.0010, 0.0024, abs(vUv.x - 0.036)), v = 1.0 - smoothstep(0.52, 0.60, abs(vUv.y - 0.5) * 2.0); gl_FragColor = vec4(vec3(1.0, 0.30, 0.045) * l * v * 1.2, 0.0) * uA; return; }
+        float x = vUv.x, y = abs(vUv.y - 0.5) * 2.0;
         float b = (1.0 - smoothstep(0.86, 1.0, y)) * (1.0 - smoothstep(0.35, 1.0, x)), l = 1.0 - smoothstep(0.012, 0.016, x);
-        gl_FragColor = vec4(vec3(0.62, 0.150, 0.018) * b * 0.62 + vec3(1.0, 0.27, 0.035) * l * (1.0 - smoothstep(0.86, 1.0, y)) * 1.3, 0.35 * b) * uA; }`, {});
+        gl_FragColor = vec4(vec3(0.62, 0.150, 0.018) * b * 0.62 + vec3(1.0, 0.27, 0.035) * l * (1.0 - smoothstep(0.86, 1.0, y)) * 1.3, 0.35 * b) * uA; }`, { uLiso });
     const barO = plane(left, CW, 16, barM, 930);
     const detail = sheet(CW, HD), detailM = text(detail, 1.05), detailO = plane(left, CW, HD, detailM, 940);
 
     // calibración: panel centrado y medidor vivo aparte
     const MW = 236, MH = 142, calib = sheet(MW, MH), calibM = text(calib, 0.9);
-    const mplateM = mk(plateM.fragmentShader.split('varying vec2 vUv;\n')[1], { uSoft: { value: 0 }, uCells: { value: new THREE.Vector2(MW, MH) } });
+    const mplateM = mk(plateM.fragmentShader.split('varying vec2 vUv;\n')[1], { uLiso: { value: 0 }, uVelo: { value: 1 }, uSoft: { value: 0 }, uCells: { value: new THREE.Vector2(MW, MH) } });
     plane(mid, MW, MH, mplateM, 910); plane(mid, MW, MH, calibM, 940);
     const meterM = mk(`uniform float uLevel;
       void main(){ float n = 25.0, i = floor(vUv.x * n), f = fract(vUv.x * n), c = (i - 12.0) / 12.0;
@@ -2511,12 +2798,13 @@
         gl_FragColor = vec4(k * mix(0.07, 1.1, on), 0.6) * seg * uA; }`, { uLevel: { value: 0 } });
     const meterO = plane(mid, MW - 40, 12, meterM, 945);
 
-    const M = { rev: null, screen: '', focus: 0, key: '', meterY: 70, bar: 0, barV: 0, top: 0, topV: 0, view: 8, a: 0, t: 0, entry: [], level: 0, jump: true };
+    const M = { letra: 'pixel', barA: 1, rev: null, screen: '', focus: 0, key: '', meterY: 70, bar: 0, barV: 0, top: 0, topV: 0, view: 8, a: 0, t: 0, entry: [], level: 0, jump: true };
     // fallas: una sola por vez, cada 4 a 13 s sin ritmo, de 0,14 a 0,36 s. 0 titilado leve (hasta 14 % menos de luz), 1 una franja se corre,
     // 2 los colores se desalinean y vuelven, 3 un renglón tarda en dibujarse
     const GL = M.glitch = { wait: 5, kind: -1, t: 0, dur: 0, m: null, y: 0, h: 0, amt: 0 }, MATS = [titleM, towerM, detailM, calibM];
     function glitch(dt, isC) {
       for (const q of MATS) { q.uniforms.uGb.value.set(0, -1, 0, 2); q.uniforms.uGc.value.set(0, 1); }
+      if (est().fino) { GL.kind = -1; return; }                 // letra de trazo: no hay cinta que falle
       if (GL.kind < 0) {
         if (M.a < 1 || (GL.wait -= dt) > 0) return;
         const r = Math.random; GL.kind = [0, 0, 1, 1, 2, 3][Math.floor(r() * 6)]; GL.t = 0; GL.dur = [0.34, 0.14, 0.24, 0.36][GL.kind];
@@ -2526,7 +2814,7 @@
         GL.y = 1 - (i + 0.5) / n; GL.h = (GL.kind === 3 ? 0.5 : 0.18 + 0.4 * r()) / n; GL.amt = (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r());
       }
       GL.t += dt; const k = GL.t / GL.dur;
-      if (k >= 1) { GL.kind = -1; GL.wait = Math.random() < 0.15 ? 0.6 : 4 + 9 * Math.random(); return; }
+      if (k >= 1) { GL.kind = -1; GL.wait = Math.random() < 0.15 ? 0.6 : (4 + 9 * Math.random()) * (est().fallas || 1); return; }
       const env = Math.sin(Math.PI * k);
       if (GL.kind === 0) for (const q of MATS) q.uniforms.uGc.value.y = 1 - 0.14 * env * (0.55 + 0.45 * Math.cos(k * TAU * 2));
       else if (GL.kind === 2) for (const q of MATS) q.uniforms.uGc.value.x = 0.0035 * GL.amt * env;
@@ -2535,36 +2823,47 @@
     const clear = (s) => s.g.clearRect(0, 0, s.c.width, s.c.height);
     const spring = (o, k, want, dt, w) => { const v = k + 'V', e = o[k] - want, d = Math.exp(-w * dt), b = o[v] + w * e; o[k] = want + (e + b * dt) * d; o[v] = (o[v] - w * b * dt) * d; };
     // los textos llegan en mayúsculas; los nombres de modelo recuperan su x chica (FFX4 -> FFx4, mismo ancho)
-    const T = (s, str, x, y, sc, col, o) => pixText(s.g, String(str).replace(/\b([A-Z])\1X(\d{1,2})\b/g, '$1$1x$2'), x * K, y * K, sc * K, col, o);      // todo en celdas
+    const T = (s, str, x, y, sc, col, o) => pixText(s.g, kase(str), x * K, y * K, sc * K, col, sty(o));      // todo en celdas
 
     function drawTitle(m) {
       clear(title);
       const name = m.title || 'FFx4', sc = pixFit(name, 118, 26, { bold: true });
-      if (!M.lend) T(title, name, PAD, 4, sc, INK.white, { bold: true });      // lend: el nombre todavía viene en viaje (ver createIntro)
-      const w = PAD + pixW(name, { bold: true }) * sc + 8, sub = pixWrap(m.subtitle, CW - w - PAD);
-      sub.slice(0, 2).forEach((l, i) => T(title, l, w, 6 + i * (pixH() + 4), 1, INK.cyan));
+      const S = est(), marca = M.letra !== 'pixel' && /^ffx4$/i.test(name);
+      // lend: el nombre todavía viene en viaje (ver createIntro)
+      if (!M.lend) { if (marca) (M.letra === 'trazo' ? finaName(title.g, PAD * K, 4 * K, sc * K, INK.white, pixW0('FFx4', { bold: true })) : letras.nombre(title.g, M.letra, PAD * K, 4 * K, sc * K, INK.white, pixW0('FFx4', { bold: true }))); else T(title, name, PAD, 4, sc, INK.white, S.fino ? {} : { bold: true }); }
+      const w = PAD + (marca ? pixW0('FFx4', { bold: true }) : pixW(name, { bold: true })) * sc + 8, u = S.liso ? 0.74 : 1, sub = pixWrap(m.subtitle, (CW - w - PAD) / u);
+      sub.slice(0, 2).forEach((l, i) => T(title, l, w, (S.liso ? 17 - 7 * (Math.min(sub.length, 2) - 1) : 6) + i * (pixH() * u + 4), u, S.liso ? '#a29d90' : INK.cyan));
+      if (S.liso) { title.t.needsUpdate = true; return; }
       title.g.fillStyle = INK.cyan; title.g.fillRect(PAD * K, (HT - 6) * K, (CW - PAD * 2) * K, 2);
       title.g.fillStyle = INK.orange; title.g.fillRect(PAD * K, (HT - 7) * K, 40 * K, 4);
       title.t.needsUpdate = true;
     }
     function drawTower(m) {
-      const rows = m.rows || [], E = M.entry = []; let sec = null;
+      const CW = est().liso ? 166 : 200, rows = m.rows || [], E = M.entry = []; let sec = null;
       rows.forEach((r, i) => { if (r.section && r.section !== sec) { sec = r.section; E.push({ tag: String(sec) }); } E.push({ r, i }); });
       entH = Math.min(15, Math.floor(tower.hc / Math.max(1, E.length)));
       clear(tower);
       const off = Math.round((entH - pixH()) / 2), g = tower.g;
       E.forEach((e, j) => {
         const y = j * entH + off;
+        const liso = est().liso;
+        if (e.tag && liso) { T(tower, e.tag, PAD + 6, y + 3.5, 0.66, '#918c80', { track: 0.5 }); return; }
         if (e.tag) {
           T(tower, e.tag.toUpperCase(), PAD, y, 1, INK.cyan);
           const x = PAD + pixW(e.tag) + 6; g.fillStyle = INK.dim; g.fillRect(x * K, (y + pixH() / 2) * K, (CW - PAD - x) * K, 2);
           return;
         }
         const r = e.r, on = e.i === m.focus, act = r.kind === 'action', lab = String(r.label || r.id || ''), val = act ? String(r.value || '') : String(r.value === undefined || r.value === null ? '' : r.value);
-        const o = on ? { bold: true } : {}, arrows = on && r.kind === 'choice' ? 18 : 0, room = CW - PAD * 2 - 6 - arrows;
+        const no = !!r.disabled;                                 // no se puede usar (falta palanca o embrague): apagada, aunque tenga el foco. El aviso dice por qué
+        const o = on && !no && !est().fino ? { bold: true } : {}, arrows = on && !no && r.kind === 'choice' ? 18 : 0, room = CW - PAD * 2 - 6 - arrows;
         const sc = Math.min(1, (room - 6) / Math.max(1, pixW(lab, o) + pixW(val, o))), dy = (1 - sc) * pixH() / 2;
-        T(tower, lab, PAD + 6, y + dy, sc, on ? INK.white : '#d2cdc0', o);
-        if (val) T(tower, val, CW - PAD - arrows / 2, y + dy, sc, on ? '#ffe2b8' : INK.cyan, Object.assign({ align: 'right' }, o));
+        T(tower, lab, PAD + 6, y + dy, sc, no ? on ? '#8d877b' : '#5c584f' : on ? INK.white : liso ? '#c6c1b4' : '#d2cdc0', o);
+        if (val) T(tower, val, CW - PAD - arrows / 2, y + dy, sc, no ? '#4e4a43' : on ? '#ffe2b8' : liso ? '#aba698' : INK.cyan, Object.assign({ align: 'right' }, o));
+        if (arrows && est().fino) {
+          g.strokeStyle = '#ffe2b8'; g.lineWidth = 0.55 * K; g.lineCap = g.lineJoin = 'round';
+          for (const q of [-1, 1]) { const x = q > 0 ? CW - PAD - 2 : CW - PAD - arrows / 2 - pixW(val, o) * sc - 7, m = y + pixH() / 2; g.beginPath(); g.moveTo((x - q * 2.4) * K, (m - 3) * K); g.lineTo(x * K, m * K); g.lineTo((x - q * 2.4) * K, (m + 3) * K); g.stroke(); }
+          return;
+        }
         if (arrows) for (const q of [-1, 1]) {
           const x = q > 0 ? CW - PAD - 5 : CW - PAD - arrows / 2 - pixW(val, o) * sc - 9;
           g.fillStyle = '#ffe2b8';
@@ -2575,11 +2874,11 @@
       towerM.uniforms.uTot.value = tower.hc / entH;
     }
     function drawDetail(m) {
-      clear(detail);
+      clear(detail); const CW = est().liso ? 166 : 200;
       const g = detail.g, r = (m.rows || [])[m.focus], w = CW - PAD * 2 - 6, x0 = PAD + 6;
       if (r && r.kind === 'choice' && r.options && r.options.length) {
         // opciones en fila; si no entran, la ventana se centra en la elegida
-        const it = r.options.map((s, i) => ({ s: String(s), w: pixW(String(s), i === r.index ? { bold: true } : {}) })), gap = 9;
+        const it = r.options.map((s, i) => ({ s: String(s), w: pixW(String(s), i === r.index ? { bold: true } : {}) })), gap = est().fino ? 12 : 9;
         let tot = -gap, at = 0;
         it.forEach((q, i) => { if (i === r.index) at = tot + gap + q.w / 2; tot += q.w + gap; });
         const sh = tot <= w ? 0 : clamp(at - w / 2, 0, tot - w);
@@ -2588,19 +2887,23 @@
         it.forEach((q, i) => {
           const on = i === r.index;
           if (!on && (x < x0 - 1 || x + q.w > x0 + w + 1)) { x += q.w + gap; return; }      // nada de palabras cortadas
-          T(detail, q.s, x, 3, 1, on ? INK.orange : INK.dim, on ? { bold: true } : {});
-          if (on) { g.fillStyle = INK.orange; g.fillRect(x * K, (6 + pixH()) * K, q.w * K, 1.5 * K); }
+          T(detail, q.s, x, 3, 1, on ? INK.orange : INK.dim, on && !est().fino ? { bold: true } : {});
+          if (on && !est().liso) { g.fillStyle = INK.orange; g.fillRect(x * K, (6 + pixH()) * K, q.w * K, (est().fino ? 0.6 : 1.5) * K); }
           x += q.w + gap;
         });
         g.restore();
+      } else if (r && r.kind === 'slider' && est().fino) {       // una línea y hasta dónde llega
+        const k = clamp(+r.frac || 0, 0, 1);
+        g.fillStyle = INK.dim; g.globalAlpha = 0.5; g.fillRect(x0 * K, 7.8 * K, w * K, 0.5 * K); g.globalAlpha = 1;
+        g.fillStyle = INK.orange; g.fillRect(x0 * K, 7.6 * K, k * w * K, 0.9 * K); g.fillRect((x0 + k * w - 0.45) * K, 4.5 * K, 0.9 * K, 7 * K);
       } else if (r && r.kind === 'slider') {
         const n = 25, k = clamp(+r.frac || 0, 0, 1) * n;
         for (let i = 0; i < n; i++) { g.globalAlpha = i < k - 0.01 ? 1 : 0.16; g.fillStyle = INK.orange; g.fillRect((x0 + i * w / n) * K, 3 * K, (w / n - 1.6) * K, 10 * K); }
         g.globalAlpha = 1;
       }
       // aviso y ayuda: la letra más grande con la que entran los dos en el lugar que queda
-      const low = [[m.notice, INK.orange], [m.hint, INK.cyan]].filter((q) => q[0]), y1 = r && r.kind !== 'action' ? 21 : 4;
-      for (const k of [1, 0.9, 0.8, 0.7, 0.6]) {
+      const low = [[m.notice, INK.orange], [m.hint, est().liso ? INK.dim : INK.cyan]].filter((q) => q[0]), y1 = r && r.kind !== 'action' ? 21 : 4;
+      for (const k of est().liso ? [0.72, 0.66, 0.6] : [1, 0.9, 0.8, 0.7, 0.6]) {
         const ls = []; for (const [s, col] of low) for (const l of pixWrap(s, w / k)) ls.push([l, col]);
         const st = pixH() * k + 2.5;
         if (y1 + ls.length * st > HD - 4 && k > 0.6) continue;
@@ -2672,7 +2975,7 @@
     function drawQuick(dt, q, cam, vfov, visor, barrel, circ) {
       const a = q ? clamp(q.a === undefined ? 1 : q.a, 0, 1) : 0;
       quick.visible = a > 0.002; if (!quick.visible) return;
-      const S = [q.prevLabel, q.label, q.nextLabel, q.prevValue, q.value, q.nextValue].map((s) => (s === undefined || s === null ? '' : String(s))), key = S.join('|');
+      const S = [q.prevLabel, q.label, q.nextLabel, q.prevValue, q.value, q.nextValue].map((s) => (s === undefined || s === null ? '' : String(s))), key = S.join('|') + M.tema + M.letra;
       if (key !== qK.key) {
         qK.key = key; clear(qS);
         S.forEach((s, i) => { if (s) T(qS, s, 1, i * QH + 2, Math.min(1, (QW - 4) / Math.max(1, pixW(s, { bold: i === 1 }))), i < 3 ? INK.white : INK.orange, { bold: i === 1 }); qI[i].m.uniforms.uW.value = pixW(s) + 1; });
@@ -2728,6 +3031,8 @@
       quick: drawQuick,
       // cuánto se ve (0..1): la usa la lente para apagar estrías y túnel
       get amount() { return M.a; },
+      // familia del filtro: cambia la letra y la placa; lo que esté a la vista se redibuja
+      tema(t) { const l = letras.de(t); if (M.tema === t && M.letra === l) return; M.tema = t; M.letra = l; uLiso.value = est().liso ? 1 : 0; M.key = ''; if (M.src && M.rev !== null) M.rev = NaN; },
       // celdas del nombre -> pantalla, tal como lo dibuja drawTitle
       nameMatrix(cam, out) {
         const sc = pixFit('FFx4', 118, 26, { bold: true }), k = sc / CW, j = sc / HT;
@@ -2763,7 +3068,7 @@
         if (!root.visible) { M.rev = null; if (!M.lend) return; M.screen = 'menu'; root.visible = !!M.pre; }      // pre: se dibuja invisible para que la placa compile. Con la entrada a la vista se encuadra igual: hace falta saber adónde va el nombre
         M.t += dt;
         const e = M.a * M.a * (3 - 2 * M.a), A = cam.aspect, isC = M.screen === 'calib', z = 1 / Math.tan(vfov * Math.PI / 360);
-        root.position.copy(cam.position); root.quaternion.copy(cam.quaternion);
+        root.position.copy(cam.position); root.quaternion.copy(cam.quaternion); uPM.value.copy(cam.projectionMatrix);
         left.visible = !isC; mid.visible = isC;
         dimM.uniforms.uDim.value = M.screen === 'menu' ? 1 : isC ? 0.30 : 0.42; dimM.uniforms.uA.value = e;
         for (const q of [plateM, titleM, towerM, barM, detailM, mplateM, calibM, meterM]) q.uniforms.uA.value = e;
@@ -2772,6 +3077,7 @@
           titleM.uniforms.uA.value = tube(M.fire); plateM.uniforms.uA.value = tube(M.fire - 0.02); detailM.uniforms.uA.value = tube(M.fire - 0.13);
           barM.uniforms.uA.value = tube(M.fire - 0.05);
         } else glitch(dt, isC);
+        { const r = M.src && M.src.rows && M.src.rows[M.focus]; M.barA += ((r && r.disabled ? est().liso ? 0.45 : 0.16 : 1) - M.barA) * ease(dt, 0.06); barM.uniforms.uA.value *= M.barA; }      // el foco sobre algo que no se puede usar: apenas
         const sway = Math.sin(M.t * 0.42) * 0.006, sway2 = Math.sin(M.t * 0.31 + 1) * 0.004;      // deriva lenta, apenas
         if (isC) {
           const hx = MW / 2 * CELL, hy = MH / 2 * CELL;
@@ -2797,8 +3103,9 @@
         // inclinado hacia la cámara; con campo más abierto se inclina menos, para que la perspectiva sea siempre la misma.
         // El borde izquierdo cae siempre en el mismo lugar de la pantalla
         // Se encuadra midiendo: en pausa termina antes de la pantallita del volante (`right`)
-        const pz = M.screen === 'pause', th = 0.13 * z / 2.4, go = on || M.lend ? 0 : 1 - e;      // entra fundiéndose en su lugar; solo al irse sale volando
-        if (pz) { plate.scale.x = (CW + 2) * CELL; plate.position.x = -4 * CELL; plateM.uniforms.uCells.value.x = CW + 2; } else plate.scale.x = PW * CELL;
+        const pz = M.screen === 'pause', th = 0.13 * z / 2.4, go = on || M.lend || est().liso ? 0 : 1 - e;      // entra fundiéndose en su lugar; solo al irse sale volando
+        const cj = !!est().caja; plateM.uniforms.uSoft.value = cj ? 0 : 1; plateM.uniforms.uVelo.value = pz ? 1 : est().velo || 1;
+        if (pz || cj) { plate.scale.x = (CW + 2) * CELL; plate.position.x = -4 * CELL; plateM.uniforms.uCells.value.x = CW + 2; } else plate.scale.x = PW * CELL;
         const x1 = (CW / 2 - PAD) * CELL, yb = (H / 2 + 3) * CELL, xp = plate.position.x - plate.scale.x / 2;
         left.position.set(-off - A * 0.5, 0, -z); left.rotation.set(0, th, 0, 'YXZ'); left.scale.setScalar(mag);
         // la lente curva los bordes: se miden también los puntos del medio, el título (más cerca) y la barra del foco
@@ -2808,6 +3115,374 @@
       },
       dispose() { for (const s of [title, tower, detail, calib]) s.t.dispose(); },
     };
+  }
+
+  // =====================================================================
+  // Garage (pista-garage.md): una caja de luz al costado de la recta de largada, la calle de salida y la incorporación. Todo en metros y en ejes
+  // de la pista desde s = sAtras: x adelante, y arriba, z hacia afuera desde el eje. Ese tramo es recto y plano: alcanza con una sola matriz.
+  // Las caras del recinto se ven solo desde adentro, así las cámaras del menú miran a través de la pared que tienen adelante. El piso es laca y
+  // refleja el recinto de verdad: sigue el rayo hasta la pared y evalúa la misma función que la dibuja (caja).
+  // La línea de tiempo (f.garage.fase) está en cuadro(): silencio = se apaga todo; encendido = de a una cosa por vez; listo = se abre la salida.
+  // =====================================================================
+  // etapas del encendido y violencia del agarre: las manda audio.js; sin él, valores razonables
+  const etapas = (id, dur) => { const S = NG.ignitionStages && NG.ignitionStages(id); if (S && S.clics) return S; const c = NG.ignitionCatch ? NG.ignitionCatch(id) : 2.4; return { llave: 0.2, clics: [0.2], burro: Math.min(1.4, c * 0.5), agarre: c, arriba: c + 0.4, fin: dur || c + 3 }; };
+  const golpe = (id) => (NG.ignitionKick ? NG.ignitionKick(id) : 0.75);
+
+  // Lo que el motor le hace al auto parado: temblor de compresiones con el burro, el golpe cuando agarra, y el ralentí, cada uno con su paso.
+  // body = carrocería [rolido, cabeceo, alto]; head = la cabeza del piloto respecto de la butaca, que llega un instante después
+  function createSacudon() {
+    const S = { roll: 0, pitch: 0, y: 0, hx: 0, hy: 0, hr: 0, hp: 0, gain: 1 }, R = {}, res = (k, w, z) => { R[k] = { x: 0, v: 0, w: w * TAU, z }; };
+    res('roll', 3.1, 0.13); res('pitch', 3.9, 0.17); res('y', 4.6, 0.20); res('hy', 2.6, 0.30); res('hr', 2.2, 0.28); res('hp', 2.9, 0.30);
+    let ag = -1, t0 = 0, dio = false, cab = -1, par = 0, rA = 0;
+    S.paso = (dt, gar, id, rpm, v, motor) => {
+      t0 = (t0 + dt) % 1000; const K = golpe(id), fase = gar ? gar.fase : 'no'; let tr = 0, f = 11, ral = 0;
+      if (fase === 'encendido') {
+        const E = etapas(id, gar.dur), t = gar.ign >= 0 ? gar.ign : gar.t;
+        tr = sstep(E.burro, E.burro + 0.10, t) * (1 - sstep(E.pleno > E.agarre ? E.pleno : E.agarre + 0.05, (E.pleno > E.agarre ? E.pleno : E.agarre) + 0.12, t));      // sigue sin cortes hasta que el rugido lo tapa
+        // tose al agarrar: un tirón chico, para el otro lado; el golpe entero va cuando el rugido se llena
+        const pl = E.pleno > E.agarre ? E.pleno : E.agarre, tira = (f) => { const w = 1.5 * (0.55 + 0.45 * K) * f; R.roll.v += 0.030 * w * K * R.roll.w; R.pitch.v -= 0.0105 * w * K * R.pitch.w; R.y.v += 0.0115 * w * K * R.y.w; };
+        if (t < E.agarre) dio = 0; else if (!dio && t < pl) { dio = 1; tira(-0.28); } else if (dio !== 2 && t >= pl) { dio = 2; ag = 0; cab = 0.035; for (const k of ['roll', 'pitch', 'y']) R[k].v = 0; tira(1); }
+        if (dio === 1) tr *= 1 + 0.8 * sstep(E.agarre, pl, t);   // entre los dos, el temblor del burro crece
+        ral = sstep(E.arriba, E.fin - 0.4, t);
+      } else { if (fase !== 'listo' && fase !== 'no') dio = false; ral = motor && fase !== 'silencio' && fase !== 'espera' ? 1 : 0; }
+      if (cab >= 0 && (cab -= dt) < 0) { const w = 1.5 * K * (0.55 + 0.45 * K); R.hy.v -= 0.020 * w * R.hy.w; R.hr.v -= 0.022 * w * R.hr.w; R.hp.v += 0.021 * w * R.hp.w; cab = -1; }      // la cabeza, 35 ms tarde
+      for (const k in R) { const r = R[k]; for (let i = 0; i < 2; i++) { const h = dt / 2; r.v += (-r.w * r.w * r.x - 2 * r.z * r.w * r.v) * h; r.x += r.v * h; } if (Math.abs(r.x) + Math.abs(r.v) * 0.01 < 1e-6) r.x = r.v = 0; }
+      if (ag >= 0) { ag += dt; if (ag > 4) ag = -1; }
+      // ralentí: los lentos se sacuden despacio y grande; los rápidos, fino y parejo. Con vueltas o en marcha, desaparece
+      const ir = NG.idleRpm ? NG.idleRpm(id) : 2400, len = clamp((3800 - ir) / 2200, 0, 1), fi = clamp(6.5 + ir / 330, 8, 17), qu = (1 - sstep(0.36, 0.52, rpm)) * (1 - sstep(1.5, 8, v));
+      const paso = 0.72 + 0.28 * Math.sin(t0 * TAU * (0.55 + 0.6 * len)) * Math.sin(t0 * TAU * 0.31 + 1), ai = ral * qu * (0.00035 + 0.00115 * len * K) * paso, at = tr * (0.0012 + 0.0012 * K), ah = ag >= 0 ? 0.0024 * K * Math.exp(-ag / 0.55) : 0;
+      const s1 = Math.sin(t0 * TAU * fi), s2 = Math.sin(t0 * TAU * fi * 0.5 + 0.7), b1 = Math.sin(t0 * TAU * f), b2 = Math.max(0, Math.sin(t0 * TAU * f * 0.5)), h1 = Math.sin(t0 * TAU * 15.3) * Math.sin(t0 * TAU * 2.3 + 0.4) + 0.5 * Math.sin(t0 * TAU * 11.1);
+      // en punto muerto, al acelerar, el par recuesta el auto
+      rA += (rpm - rA) * ease(dt, 0.10); par += (clamp((rpm - rA) * 3, -1, 1) * (1 - sstep(1.5, 8, v)) * (motor ? 1 : 0) - par) * ease(dt, 0.05);
+      const g = S.gain;
+      S.roll = g * (R.roll.x + ai * (0.7 * s1 + 0.6 * s2) + at * (0.5 * b1 + b2 - 0.32) + ah * h1 + 0.0075 * K * par);
+      S.pitch = g * (R.pitch.x + 0.35 * ai * s1 + 0.4 * at * b1 + 0.4 * ah * h1);
+      S.y = g * (R.y.x + 0.55 * ai * s2 + 0.5 * at * b1 + 0.6 * ah * h1);
+      S.hy = g * (R.hy.x - 0.30 * ai * s2 - 0.3 * at * b1); S.hr = g * (R.hr.x - 0.45 * ai * s1 - 0.4 * at * b2); S.hp = g * (R.hp.x + 0.30 * at * b1 + 0.25 * ai * s2); S.hx = -0.35 * S.hp;
+    };
+    return S;
+  }
+
+  function createGarage(THREE, scene, mat, enPiso, wallMat, track, sector, U) {
+    let g = track.garage;                                        // tras track.restart() es otro objeto: ver G.nueva
+    const NIEBLA = U.uView.value, G = { nueva() {}, adentro: 0, tab: 1, fov: 0, cielo: 0, alto: 0, instrumentos() {}, cuadro() {} };
+    if (!g || !track.lane || !track.limits) return G;
+    const X0 = g.sAtras, L = g.sCalle - X0, ZI = Math.abs(g.muro) + g.muroEsp / 2, ZO = Math.abs(g.losa.dOut) + 0.3, H = 3.3, ZC = Math.abs(g.d), VER = 1500, XS = (g.sSalida < Infinity ? g.sSalida : g.sCalle + VER) - X0, lado = g.lado, F = (n) => n.toFixed(3);
+    const CUNA = g.sSalida < Infinity ? g.sCuna - g.sSalida : 60, INC = g.sSalida < Infinity ? g.sFin - g.sSalida : 220, XF = XS + INC;      // m de cuña y de incorporación, desde la boca
+    const ZO0 = Math.abs(track.limits(g.sCalle + 200, { l: 0, r: 0 })[lado > 0 ? 'r' : 'l']);      // pared de afuera de la calle
+    const XC = g.s - X0, B0 = ZC - g.anchoCalle / 2 - 0.35, B1 = ZC + g.anchoCalle / 2 + 0.35, HB = 2.55;      // auto | boca de salida
+    const u = {
+      uLuz: { value: new THREE.Vector2(0.4, 1) },                // luz de base | luz que trae la onda del encendido
+      uOnda: { value: -9 }, uPulso: { value: 0 }, uMotor: { value: 0 }, uPuerta: { value: 1 }, uPista: { value: 1e4 }, uVel: { value: 0 }, uCam: { value: new THREE.Vector3() },
+      uFin: { value: XS },                                       // dónde termina el túnel (x)
+      uBoca: { value: XS }, uK: { value: 1 },                    // la boca que viene, y cuánto se nota ya (0..1): ver G.cuadro
+      uLejos: { value: 1e9 }, uTapa: { value: 0 },      // hasta dónde se ven plafones | fondo negro del túnel sin fin
+    };
+    const grupo = new THREE.Group(); grupo.visible = false; scene.add(grupo);
+    const CAJA = `
+      uniform vec2 uLuz; uniform float uOnda, uPulso, uMotor, uPuerta, uVel;
+      float costilla(float x, float duty, float w){ return mix(ngCov((x - 1.0) / 2.0, duty, w / 2.0), duty, smoothstep(3.5, 9.0, uVel)); }      // cada 2 m; saliendo rápido se funden en su promedio: no parpadean
+      const vec3 FRIO = vec3(0.80, 0.77, 0.92), TIBIO = vec3(1.0, 0.50, 0.16);
+      // luz que hay en un punto del recinto: la de base, la que trae la onda que sale del auto al encender, y el motor, que la hace respirar
+      float luz(vec3 p){ float r = distance(p, vec3(${F(XC)}, 0.5, ${F(ZC)}));
+        return uLuz.x + uLuz.y * smoothstep(-2.4, 3.0, uOnda - r) * (1.0 + 0.30 * uMotor) + uPulso * exp(-sq((uOnda - r) / 0.85)); }
+      // recinto en p, sobre la cara de normal n (hacia adentro); w = tamaño de un píxel ahí, en m
+      vec3 caja(vec3 p, vec3 n, float w){
+        float l = luz(p), lw = 0.011 + w * 0.35, k = 0.0; vec3 c = vec3(0.0);
+        if (n.y < -0.5) {                                        // techo: dos paños largos de luz pareja, sobre el auto
+          float a = abs(abs(p.z - ${F(ZC)}) - 1.75), e = min(p.x - 0.9, ${F(L - 0.9)} - p.x);
+          k = (1.0 - smoothstep(0.30, 0.36 + w, a)) * smoothstep(-w, 0.05 + w, e) * (0.80 + 0.20 * cos(a * 5.0));
+          c = FRIO * (k * 1.30 + 0.10 * exp(-a * 1.3) + 0.20 * costilla(p.x, 0.012, w));
+        } else if (abs(n.x) > 0.5) {                             // fondo y frente: marcos concéntricos alrededor del auto
+          vec2 q = vec2(abs(p.z - ${F(ZC)}) - 1.15, p.y - 1.60); /* nacen del piso, como portales */ float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0), f = d / 0.46;
+          k = mix(ngLine((fract(f) - 0.5) * 0.46, lw, w), 0.048, smoothstep(2.0, 6.5, uVel)) * smoothstep(-0.05, 0.05, d) * exp(-max(d, 0.0) * 0.42);      // cruzarlos rápido parpadearía: se funden
+          c = FRIO * (0.95 * k + 0.055 * exp(-abs(d) * 0.9));
+          if (n.x < -0.5) {                                      // boca: su marco, y la cortina de luz que se levanta
+            vec2 b = vec2(abs(p.z - ${F((B0 + B1) / 2)}) - ${F((B1 - B0) / 2)}, p.y - ${F(HB)}); float m = max(b.x, b.y), in1 = step(m, 0.0);
+            float alto = ${F(HB)} * (1.0 - uPuerta);             // hasta acá está abierto
+            float cor = mix(ngLine((fract((p.y - alto) / 0.17) - 0.5) * 0.17, 0.008 + w * 0.3, w), 0.07, smoothstep(0.0, 0.05, 1.0 - uPuerta)) * step(alto, p.y);      /* al subir, los listones se funden: pasando uno tras otro parpadearían */
+            c = mix(c, mix(FRIO, TIBIO, 0.75) * cor * 0.55, in1) + mix(FRIO, TIBIO, 0.55) * ngLine(m, 0.020 + w * 0.3, w) * 1.4;
+          }
+        } else {                                                 // costados: costillas, y la línea que afuera es la de la pared de la pista
+          float r = costilla(p.x, 0.011, w);
+          c = FRIO * (0.62 * r * smoothstep(0.0, 0.5, p.y) + 1.25 * ngLine(p.y - 1.1, lw * 1.5, w) + 0.10 * exp(-abs(p.y - 1.1) * 3.0) + 0.45 * ngLine(p.y - ${F(H - 0.10)}, lw, w));
+        }
+        return c * l + vec3(0.0042, 0.0036, 0.0070) * (0.4 + l);
+      }`;
+    // Túnel de salida, de la boca del recinto (x = L) hasta uFin. Perfil: paredes rectas y bóveda, oscuro y liso. Lo único que hay son plafones:
+    // luminarias verticales, angostas y altas, de a pares, una por tramo de TR metros. Ninguna línea corre a lo largo ni se estira con la velocidad.
+    // A 300 km/h pasa un par cada 0,34 s (menos de 3 por segundo), y cada uno baja su brillo al llegar al costado del ojo.
+    // La separación es fija y están siempre todos, a cualquier velocidad (pedido): a 400 km/h pasan 4 por segundo.
+    // Está hecho por tramos iguales (instancias) que acompañan al auto: puede durar cualquier cantidad de km. Todo el grupo se corre de a dos
+    // tramos (base), así las cuentas son siempre con números chicos y nada tiembla lejos del garage
+    const YP = 1.9, RA = (ZO0 - ZI) / 2, ZT = (ZO0 + ZI) / 2, RY = 1.5, TR = 28, PY0 = 0.42, PY1 = 2.02, ATRAS = 450, NOCHE0 = 150, NOCHE1 = 450, LUZ0 = 230, MAXT = Math.ceil((ATRAS + VER) / TR) + 4;
+    const TUBO = `
+      uniform float uPista, uFin, uBoca, uK, uLejos, uTapa;
+      // brillo del plafón del tramo donde cae x: se prenden de a uno desde el garage, y los últimos van bajando antes de salir
+      float plafon(float x){ float n = floor((x - ${F(L)}) / ${F(TR)}), c = (n + 0.5) * ${F(TR)}, a = c + ${F(L)};
+        return mix(0.03, 1.0, smoothstep(uPista + 4.0, uPista - 14.0, c)) * (1.0 - uK * max(0.85 * smoothstep(uBoca - 85.0, uBoca - 12.0, a), step(uBoca + 1.0, a)))
+          * (1.0 - smoothstep(uLejos - 500.0, uLejos, a)); }
+      // al llegar al costado del ojo la luz baja, más cuanto más rápido: pasa sin golpear
+      // y a lo lejos se pierde en lo oscuro, de a poco: más allá de ${NOCHE1} m el túnel es negro (nada puede aparecer: llega)
+      // (arriba de 280 km/h empieza a bajar desde más lejos: pasan a 3 o 4 por segundo, y así no parpadean)
+      float lado(float d){ float r = smoothstep(78.0, 108.0, uVel); return mix(1.0, mix(mix(0.32, 0.27, r), 1.0, smoothstep(mix(5.0, 9.0, r), mix(24.0, 62.0, r), d)), smoothstep(8.0, 45.0, uVel)) * (1.0 - smoothstep(${NOCHE0}.0, ${NOCHE1}.0, d)); }
+      // p = punto sobre el túnel; d = distancia al ojo; w, wt = desenfoque a lo largo y a lo ancho. Lo que el plafón derrama en la pared, y él mismo en los reflejos
+      vec3 tubo(vec3 p, float d, float w, float wt){
+        float q = (fract((p.x - ${F(L)}) / ${F(TR)}) - 0.5) * ${F(TR)}, y = abs(p.y - ${F((PY0 + PY1) / 2)}) - ${F((PY1 - PY0) / 2)}, on = plafon(p.x);
+        float s = ngLine(q, 0.10, w) * (1.0 - smoothstep(-wt, wt, y)), h = max(y, 0.0), r = sqrt(q * q + h * h * 9.0);      /* el derrame queda en la pared: no dibuja arcos en el techo */
+        // la luz al final del túnel: la claridad de afuera entra y se derrama en los últimos metros. Crece con la cercanía, desde el mismo horizonte
+        float fin = uK * exp(-max(uBoca - p.x, 0.0) / 16.0) * (1.0 - smoothstep(${LUZ0}.0, ${NOCHE1}.0, d)) * smoothstep(10.0, 90.0, d);
+        return FRIO * on * lado(d) * (1.9 * s + 0.085 * exp(-r * 1.1) + 0.014 * exp(-r * 0.28)) + vec3(0.62, 0.54, 0.95) * 0.30 * fin + vec3(0.0034, 0.0029, 0.0058);
+      }`;
+    // ---------- recinto ----------
+    const cara = (pts, n) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => pts[i]), 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 2, 3, 4, 5].flatMap(() => n), 3));
+      const [a, b, c] = pts.map((p) => new THREE.Vector3(...p)); if (b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3(...n)) < 0) { const P = q.attributes.position, t = P.array.slice(0, 18); [0, 2, 1, 3, 5, 4].forEach((k, i) => P.array.set(t.subarray(k * 3, k * 3 + 3), i * 3)); } return q; };
+    const cajaM = (puerta) => mat({
+      side: THREE.FrontSide, uniforms: u,
+      vertexShader: 'varying vec3 vP, vN; void main(){ vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: COMMON + CAJA + `varying vec3 vP, vN; void main(){
+          vec3 fw = fwidth(vP); vec3 c = caja(vP, vN, max(fw.x, max(fw.y, fw.z)));
+          ${puerta ? `float alto = ${F(HB)} * (1.0 - uPuerta) * 1.02; if (vP.y < alto - 0.001) discard; c += mix(FRIO, TIBIO, 0.55) * ngLine(vP.y - alto - 0.03, 0.022, fw.y) * smoothstep(0.0, 0.03, 1.0 - uPuerta) * 1.4;      // sube de una pieza, con el filo encendido
+          ` : ''}gl_FragColor = vec4(c + ngDither(gl_FragCoord.xy), 1.0); }`,
+    });
+    const add = (geo, m, order) => { const o = new THREE.Mesh(geo, m); o.frustumCulled = false; o.renderOrder = order; grupo.add(o); return o; };
+    const opaca = cajaM(false), puerta = cajaM(true);
+    add(cara([[0, 0, ZI], [0, H, ZI], [0, H, ZO], [0, 0, ZO]], [1, 0, 0]), opaca, -13);
+    add(cara([[0, 0, ZO], [L, 0, ZO], [L, H, ZO], [0, H, ZO]], [0, 0, -1]), opaca, -13);
+    add(cara([[0, H, ZI], [L, H, ZI], [L, H, ZO], [0, H, ZO]], [0, -1, 0]), opaca, -13);
+    // frente: tres paños alrededor de la boca, y la puerta aparte. Cerrada, el recinto es una caja sin ninguna abertura
+    for (const [z0, z1, y0, y1] of [[ZI, B0, 0, H], [B1, ZO, 0, H], [B0, B1, HB, H]]) add(cara([[L, y0, z0], [L, y0, z1], [L, y1, z1], [L, y1, z0]], [-1, 0, 0]), opaca, -13);
+    add(cara([[L, 0, B0], [L, 0, B1], [L, HB, B1], [L, HB, B0]], [-1, 0, 0]), puerta, -13);
+    add(cara([[0, 0, ZI], [L, 0, ZI], [L, H, ZI], [0, H, ZI]], [0, 0, 1]), opaca, -13);
+    G.caja = [0.3 - XC, L - 0.3 - XC, 0.14, H - 0.22, ZI + 0.3 - ZC, ZO - 0.3 - ZC];      // hasta dónde puede ir una cámara, en ejes del auto parado
+
+    // ---------- piso: losa, calle y cuña. Va apenas por encima de la cinta, y tapa la parte de la cinta que ahora es otra cosa ----------
+    {
+      // tres mallas con el mismo material: losa (fija), túnel (de su comienzo a uFin) y cuña (cuelga de uFin). aF = 1: x se mide desde uFin
+      const ln = { a: 0, b: 0 }, lm = { l: 0, r: 0 }, eps = 0.01, NC4 = Math.round(INC / 4);
+      const malla = (n) => { const q = new THREE.BufferGeometry(), ix = []; for (const [k, z] of [['position', 3], ['aL', 3], ['aF', 1]]) q.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 2 * z), z)); for (let i = 1; i < n; i++) { const o = i * 2; ix.push(o - 2, o, o - 1, o - 1, o, o + 1); } q.setIndex(ix); return q; };
+      const fila = (q, i, x, fin, zi, zo, a, b) => { [zi, zo].forEach((z, j) => { q.attributes.position.setXYZ(i * 2 + j, x, 0.016, z); q.attributes.aL.setXYZ(i * 2 + j, a, b, zo); q.attributes.aF.setX(i * 2 + j, fin); }); };
+      const borde = (s) => { track.limits(s, lm); return Math.abs(lado > 0 ? lm.r : lm.l); };
+      const qL = malla(2), qT = malla(2), qC = malla(NC4 + 1);
+      for (const [i, x] of [[0, 0], [1, L]]) fila(qL, i, x, 0, ZI, ZO, ZI + 0.15, ZO - 0.3);
+      track.lane(g.sCalle + 200, ln); fila(qT, 0, L, 2, ZI, ZO0, Math.abs(ln.a), Math.abs(ln.b)); fila(qT, 1, 0, 3, ZI, ZO0, Math.abs(ln.a), Math.abs(ln.b));
+      G.cuna = () => {                                           // en cuanto se sabe dónde está la boca
+        for (let i = 0; i <= NC4; i++) { const s = clamp(g.sSalida + i * INC / NC4, g.sSalida + eps, g.sFin - eps); track.lane(s, ln); fila(qC, i, i * INC / NC4, 1, track.halfW(s) - 0.32, borde(s), Math.abs(ln.a), Math.abs(ln.b)); }
+        for (const k in qC.attributes) qC.attributes[k].needsUpdate = true;
+      };
+      if (g.sSalida < Infinity) G.cuna();
+      const q = qL;
+      G.losa = add(q, mat({
+        side: THREE.DoubleSide, uniforms: u, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+        vertexShader: 'attribute vec3 aL; attribute float aF; uniform float uFin; varying vec3 vP, vL; varying float vTu; void main(){ vTu = step(1.5, aF); vP = vec3(position.x + mod(aF, 2.0) * uFin, position.yz); vL = aL; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0); }',
+        fragmentShader: COMMON + CAJA + TUBO + `
+          uniform float uBlurS; uniform vec3 uCam; varying vec3 vP, vL; varying float vTu;
+          void main(){
+            /* con MSAA, en el horizonte vP se extrapola fuera de la malla: el piso del túnel no puede pasar de la boca */
+            vec3 vP = vTu > 0.5 ? vec3(vP.x < ${F(L)} ? uFin - 0.6 : min(vP.x, uFin - 0.6), vP.yz) : vP;
+            vec3 I = vP - uCam; float dist = length(I); I /= dist; vec3 R = vec3(I.x, abs(I.y), I.z);
+            float x = vP.x, z = vP.z, wz = fwidth(z) + 1e-4, wx = fwidth(x) + uBlurS * 2.0, ny = max(-I.y, 1e-3), F = 0.05 + 0.95 * pow(1.0 - min(ny, 1.0), 4.0);
+            vec3 edgeC = vec3(0.86, 0.82, 0.98), c;
+            float calle = (1.0 - smoothstep(-wz, wz, z - vL.y)) * smoothstep(-wz, wz, z - vL.x);
+            c = mix(vec3(0.0022, 0.0017, 0.0042), vec3(0.0040, 0.0036, 0.0058), calle);
+            vec3 ref = ngSky(normalize(mat3(modelM) * R));
+            if (x < ${F(L)}) {                                   // adentro: el rayo reflejado llega a una pared o al techo
+              vec3 t3 = vec3(R.x > 0.0 ? (${F(L)} - x) / max(R.x, 1e-4) : x / max(-R.x, 1e-4), ${F(H)} / max(R.y, 1e-4), R.z > 0.0 ? (${F(ZO)} - z) / max(R.z, 1e-4) : (z - ${F(ZI)}) / max(-R.z, 1e-4));
+              float t = min(t3.x, min(t3.y, t3.z)); vec3 h = vec3(x, 0.0, z) + R * t, n = t == t3.y ? vec3(0.0, -1.0, 0.0) : t == t3.x ? vec3(-sign(R.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(R.z));
+              float w = 0.02 + 0.012 * t + (dist + t) * 0.0012;  // la laca desenfoca un poco con la distancia
+              ref = caja(h, n, w) * 0.75;
+              float bx = min(x, ${F(L)} - x), bz = min(z - ${F(ZI)}, ${F(ZO)} - z), l = luz(vP);
+              c += FRIO * l * (0.75 * ngLine(min(bx, bz) - 0.34, 0.013, max(wx, wz)) + 0.05 * exp(-min(bx, bz) * 2.2));      // guarda perimetral
+              float ej = abs(abs(z - ${F(ZC)}) - 1.28);          // dónde se para el auto: dos trazos y nada más
+              c += FRIO * l * 0.40 * ngLine(ej, 0.010, wz) * (1.0 - smoothstep(2.9, 3.0, abs(x - ${F(XC)})));
+            } else {
+              float ts = 1.1 / max(R.y, 1e-3), lat = z + R.z * ts, sg = 0.30 + 0.045 * ts, af = exp(-ts / 110.0);
+              float tun = 1.0 - smoothstep(uFin - 0.5, uFin, x);
+              if (x < uFin) {                                    // en el túnel, el rayo reflejado llega a la pared o a la bóveda
+                float tz = R.z > 0.0 ? (${F(ZO0)} - z) / max(R.z, 1e-4) : (z - ${F(ZI)}) / max(-R.z, 1e-4), ty = ${F(YP + RY * 0.86)} / max(R.y, 1e-4), t = min(tz, ty); vec3 h = vec3(x, 0.0, z) + R * t;
+                ref = h.x < uFin ? tubo(h, dist + t, 0.05 + 0.03 * t + min(fwidth(x), 2.0), 0.05 + 0.03 * t) * 1.1 : ref * (1.0 - uTapa) + vec3(0.0034, 0.0029, 0.0058) * uTapa;      // más allá de la boca, el mismo velo
+              } else ref += FRIO * 0.45 * af * exp(-sq((lat - vL.z) / sg)) * (0.35 / sg);
+              // adentro del túnel el piso es laca y nada más: las líneas de la calle empiezan al salir
+              float on = smoothstep(uPista + 6.0, uPista - 6.0, x - ${F(L)}), soft = 0.55 + 0.45 * smoothstep(2.0, 14.0, dist), hw = 0.050 + dist * 0.00040;
+              float dentro = 1.0 - smoothstep(${F(INC - 12)}, ${F(INC)}, x - uFin);
+              c += edgeC * soft * mix(0.18, 1.45, on) * dentro * (1.0 - tun) * (ngLine(z - vL.y + 0.06, hw, wz) + step(x - uFin, ${F(CUNA)}) * ngLine(z - vL.x - 0.06, hw, wz));
+              // borde de la pista: entero mientras hay cuña, y a trazos donde ya se puede pasar
+              float junto = x - uFin < ${F(CUNA)} ? 1.0 : ngCov(x / 9.0, 0.42, wx / 9.0);
+              c += edgeC * (1.0 - tun) * mix(1.0, junto, dentro) * 1.55 * soft * ngLine(z - ${F((track.halfWidth || 7) - 0.12)}, 0.075 + dist * 0.00042, wz);
+            }
+            c += ref * F * mix(0.55, 1.0, max(calle, step(x, ${F(L)})));
+            float fog = ngFog(dist) * step(uFin, x);             // adentro no hay niebla que se aclare a lo lejos
+            gl_FragColor = vec4(max(c * (1.0 - fog) + ngSky(normalize(mat3(modelM) * I)) * fog + ngDither(gl_FragCoord.xy), 0.0), 1.0);
+          }`.replace('uniform float uBlurS', 'uniform mat4 modelM; uniform float uBlurS'),
+      }), -14.9);
+      u.modelM = { value: grupo.matrixWorld };
+      G.losa.material.uniforms.modelM = u.modelM; G.losa.material.uniforms.uCam = u.uCam;
+      add(qT, G.losa.material, -14.9); G.mCuna = add(qC, G.losa.material, -14.9);
+    }
+
+    // ---------- túnel ----------
+    {
+      const NP = 20, P = [], N = [], ix = [], perfil = [[ZI, 0], [ZI, YP * 0.5]];
+      for (let i = 0; i <= NP; i++) { const a = Math.PI * (1 - i / NP); perfil.push([ZT + RA * Math.cos(a), YP + RY * Math.sin(a)]); }
+      perfil.push([ZO0, YP * 0.5], [ZO0, 0]);
+      // un tramo: la cáscara, y su par de plafones, que sobresalen de la pared para verse también de lejos (aP = 1)
+      const m = perfil.length, B = [];
+      [0, TR].forEach((x, i) => perfil.forEach(([z, y], j) => {
+        P.push(x, y, z); B.push(0); if (i && j) { const k = i * m + j; ix.push(k - m - 1, k - 1, k - m, k - m, k - 1, k); }
+      }));
+      for (const [z0, z1] of [[ZI, ZI + 0.13], [ZO0 - 0.13, ZO0]]) {
+        const o = P.length / 3; for (const x of [-0.05, 0.05]) for (const y of [PY0, PY1]) for (const z of [z0, z1]) { P.push(TR / 2 + x, y, z); B.push(1); }
+        for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 5, 7, 6], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]) ix.push(o + a, o + b, o + c, o + a, o + c, o + d);
+      }
+      const q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('aP', new THREE.Float32BufferAttribute(B, 1)); q.setIndex(ix);
+      q.setAttribute('iX', new THREE.InstancedBufferAttribute(Float32Array.from({ length: MAXT }, (_, i) => L + i * TR), 1));
+      G.largo = (x) => {                                         // dónde termina, en ejes del grupo
+        const v = clamp(x, L + TR, L + MAXT * TR); if (u.uFin.value === v && q.instanceCount < 1e6) return;
+        u.uFin.value = v; q.instanceCount = Math.ceil((v - L) / TR - 1e-6); if (G.canto) { G.canto.scale.x = v - L + 40; G.canto.position.x = (v + L + 40) / 2; } if (G.tapas) G.tapas[0].position.x = v - 0.02;
+      };
+      G.largo(XS);
+      { // fondos: adelante, el negro del túnel sin fin, que se aclara al abrirse la boca; atrás, el final de los tramos que ya no se dibujan
+        const T = [], n = perfil.length; for (let j = 1; j + 1 < n; j++) for (const k of [0, j, j + 1]) T.push(0, perfil[k][1] || -0.6, perfil[k][0]);      // baja un poco del piso: ninguna rendija en el horizonte
+        const g1 = new THREE.BufferGeometry(); g1.setAttribute('position', new THREE.Float32BufferAttribute(T, 3));
+        const fondo = (tr) => mat({ side: THREE.DoubleSide, uniforms: u, transparent: tr, depthWrite: !tr, blending: tr ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+          vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uTapa; void main(){ gl_FragColor = vec4(0.0034, 0.0029, 0.0058, ' + (tr ? 'uTapa' : '1.0') + '); }' });
+        G.tapas = [add(g1, fondo(true), 6), add(g1, fondo(false), -13)]; G.tapas[0].position.x = XS - 0.02; G.tapas[1].position.x = L; G.tapas[0].visible = G.tapas[1].visible = false;
+      }
+      // resplandor de la salida: un halo suave sobre la boca lejana. uHalo sube desde el horizonte de oscuridad y se retira al llegar
+      u.uHalo = { value: 0 };
+      G.halo = add(new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2), mat({ side: THREE.DoubleSide, uniforms: u, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+        vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uHalo; varying vec2 vP; void main(){ float r = length(vP); gl_FragColor = vec4(vec3(0.66, 0.58, 1.0) * uHalo * (0.55 * exp(-r * r * 26.0) + 0.16 * exp(-r * 4.2)) * (1.0 - smoothstep(0.6, 1.0, r)), 1.0); }' }), 7);
+      const col = sector(g.sCalle + 220, new THREE.Color());
+      add(q, mat({
+        side: THREE.DoubleSide, uniforms: Object.assign({ uCol: { value: col } }, u),
+        vertexShader: 'attribute float aP, iX; uniform float uFin; varying vec3 vP; varying float vB; void main(){ vP = vec3(min(position.x + iX, uFin), position.yz); vB = aP; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0); }',
+        fragmentShader: COMMON + CAJA + TUBO + `uniform vec3 uCam, uCol; varying vec3 vP; varying float vB;
+          void main(){
+            float d = distance(vP, uCam), wt = length(vec2(fwidth(vP.y), fwidth(vP.z))) + 1e-4, w = fwidth(vP.x);
+            if (vB > 0.5) {                                      // plafón: luz pareja, apenas más suave en las puntas; al llegar al costado del ojo baja, más cuanto más rápido
+              float e = min(vP.y - ${F(PY0)}, ${F(PY1)} - vP.y), cerca = lado(d);
+              gl_FragColor = vec4(FRIO * 1.75 * plafon(vP.x) * cerca * mix(0.55, 1.0, smoothstep(0.0, 0.10, e)) * (1.0 - ngFog(d)), 1.0); return; }
+            vec2 q = vec2((uCam.z - ${F(ZT)}) / ${F(RA)}, uCam.y > ${F(YP)} ? (uCam.y - ${F(YP)}) / ${F(RY)} : 0.0);
+            vec3 c;
+            if (dot(q, q) < 1.0 && uCam.y > 0.0) c = tubo(vP, d, w, wt);
+            else {                                               // de afuera: una vaina oscura, con la línea de la pared de la pista y un filo en el lomo
+              float y = vP.y; c = vec3(0.0040, 0.0033, 0.0075) + uCol * (0.05 * exp(-abs(y - 1.1) * 3.0) + 0.05 * exp(-y * 5.0)) + mix(uCol, vec3(0.92, 0.88, 1.0), 0.3) * 1.5 * ngLine(y - 1.1, 0.028 + min(d * 0.0003, 0.17), fwidth(y));
+              c += uCol * 0.55 * ngLine(vP.z - ${F(ZT)}, 0.02 + d * 0.0004, fwidth(vP.z)) * step(${F(YP)}, y) + uCol * 0.30 * ngCov(vP.x / 8.0, 0.012, fwidth(vP.x) / 8.0 + uVel * 0.002);
+              c *= 1.0 - ngFog(d);
+            }
+            gl_FragColor = vec4(c + ngDither(gl_FragCoord.xy), 1.0);
+          }`,
+      }), -13);
+    }
+    // ---------- boca del túnel: su marco, y el reflejo ----------
+    {
+      const P = [], N = [], AO = [], ix = [], e = 0.035, NA = 24; let z0 = ZI, y0 = 0;      // AO: hacia dónde engorda, para leerse también de lejos
+      for (let i = 0; i <= NA + 2; i++) {                        // el arco, en tramos: copia el perfil
+        const a = Math.PI * (1 - clamp(i - 1, 0, NA) / NA), z1 = i > NA + 1 ? ZO0 : ZT + RA * Math.cos(a), y1 = i > NA + 1 ? 0 : YP + RY * Math.sin(a); if (!i) continue;
+        const o = P.length / 3, dz = z1 - z0, dy = y1 - y0, l = Math.hypot(dz, dy) || 1, nz = -dy / l * e, ny = dz / l * e;
+        for (const x of [XS - e, XS + e]) for (const [z, y, s] of [[z0, y0, 1], [z0, y0, -1], [z1, y1, 1], [z1, y1, -1]]) { P.push(x, y + ny * s, z + nz * s); N.push(x); AO.push(ny * s / e, nz * s / e); }
+        for (const f of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 4, 6, 2], [1, 3, 7, 5]]) ix.push(o + f[0], o + f[1], o + f[2], o + f[0], o + f[2], o + f[3]);
+        z0 = z1; y0 = y1;
+      }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('aX', new THREE.Float32BufferAttribute(N, 1)); q.setAttribute('aO', new THREE.Float32BufferAttribute(AO, 2)); q.setIndex(ix);
+      const m = (mir) => mat({
+        side: THREE.DoubleSide, uniforms: u,
+        vertexShader: `attribute float aX; attribute vec2 aO; uniform float uFin; varying float vX, vD, vY; void main(){ float dx = uFin - ${F(XS)}; vX = aX + dx; vY = position.y;
+          vec2 g = position.yz + aO * max(0.0, length((modelViewMatrix * vec4(position.x + dx, position.yz, 1.0)).xyz) * 0.0011 - 0.035); vec4 v = modelViewMatrix * vec4(position.x + dx, ${mir ? '-' : ''}g.x, g.y, 1.0); vD = length(v.xyz); gl_Position = projectionMatrix * v; }`,
+        fragmentShader: COMMON + `uniform float uPista; varying float vX, vD, vY; void main(){ float on = smoothstep(uPista + 6.0, uPista - 6.0, vX - ${F(L)});
+          gl_FragColor = vec4(vec3(0.80, 0.77, 0.92) * mix(0.10, 1.05, on) * (1.0 - smoothstep(${LUZ0}.0, ${NOCHE1}.0, vD)) * mix(0.35, 1.0, smoothstep(1.5, 10.0, vD)) ${mir ? '* 0.22 * exp(-vY * 0.5)' : ''}, 1.0); }`,
+      });
+      G.arco = [add(q, m(false), -13), add(q, enPiso(m(true)), -14.5)];
+    }
+    // la losa asoma de la cinta: su canto y su fondo
+    {
+      const q = new THREE.BoxGeometry(L + 0.6, 0.5, ZO + 0.3 - 13.9), r = new THREE.BoxGeometry(1, 0.5, 1.0);
+      const m = mat({ side: THREE.FrontSide, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: COMMON + 'varying vec3 vP; void main(){ float w = fwidth(vP.y) + 1e-4; gl_FragColor = vec4(vec3(0.0046, 0.0037, 0.0085) + vec3(0.62, 0.58, 0.74) * 0.55 * ngLine(vP.y - 0.02, 0.02 + w * 0.4, w), 1.0); }' });
+      G.lonja = add(q, m, -15); G.lonja.position.set(L / 2, -0.262, (ZO + 0.3 + 13.9) / 2); G.canto = add(r, m, -15); G.canto.position.set((XS + L + 40) / 2, -0.262, 14.45); G.canto.scale.x = XS - L + 40;
+    }
+
+    // ---------- línea de tiempo ----------
+    const f0 = track.frame(X0, { px: 0, py: 0, pz: 0, tx: 1, ty: 0, tz: 0, rx: 0, ry: 0, rz: 1, ux: 0, uy: 1, uz: 0 });
+    grupo.matrixAutoUpdate = true;
+    { const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(f0.tx, f0.ty, f0.tz), new THREE.Vector3(f0.ux, f0.uy, f0.uz), new THREE.Vector3(f0.rx, f0.ry, f0.rz)); grupo.quaternion.setFromRotationMatrix(m); grupo.scale.z = lado; }
+    const E = { fase: '', t: 0, x: 1, y: 1, z: 1, tab: 1, base: 0.5, onda: 99, pulso: 0, motor: 0, puerta: 0, pista: 1e4, vel: 0, fov: 0, cielo: 0, alto: 0, sal: 99, inv: new THREE.Matrix4() };
+    const va = (k, w, dt, tau) => { E[k] += (w - E[k]) * ease(dt, tau); };
+    G.grupo = grupo; G.E = E;
+    // Túnel sin fin (garage.abierto = false hasta que se pone la última marcha): el grupo entero se corre con el auto de a dos tramos, con ATRAS
+    // metros por detrás y VER por delante. Al liberarse la pista la boca ya está, entera, pero más allá de lo que se ve (tiene que nacer a NOCHE1 + 90 m o más; NOCHE1 es
+    // donde el túnel termina de perderse en lo oscuro). Nada se revela por tiempo: el velo de la boca depende solo de cuánto falta para llegar
+    const cuarto = grupo.children.filter((o) => o.material === opaca || o.material === puerta || o === G.losa || o === G.lonja), T = { base: 0, abre: g.sSalida < Infinity ? 99 : -1 };
+    G.T = T;
+    const tramos = (dt, s, v) => {
+      const x = s - X0, paso = 2 * TR, abierto = g.abierto !== false && g.sSalida < Infinity;
+      if (!abierto) T.abre = -1; else if (T.abre < 0) { T.abre = 99; G.cuna(); }
+      const tope = abierto ? Math.max(0, Math.floor((g.sSalida - X0 - L - ATRAS) / paso)) * paso : Infinity;
+      T.base = Math.min(Math.max(0, Math.floor((x - L - ATRAS) / paso)) * paso, tope);
+      const boca = abierto ? g.sSalida - X0 - T.base : 1e9;
+      // el túnel llega hasta donde se ve y ni un metro más, haya boca o no: liberar la pista no cambia nada de lo que se dibuja
+      const lej = x - T.base + NOCHE1 + 40, llega = boca <= lej; G.largo(Math.min(boca, lej));
+      u.uBoca.value = boca; u.uK.value = abierto ? 1 : 0; u.uTapa.value = abierto ? sstep(LUZ0, NOCHE1, boca - (x - T.base)) : 1;
+      { const f = boca - (x - T.base), h = abierto ? (1 - sstep(LUZ0, NOCHE1, f)) * sstep(35, 170, f) : 0; u.uHalo.value = h; G.halo.visible = h > 0; if (h > 0) { G.halo.position.set(boca - 0.5, 1.5, ZT); G.halo.scale.set(1, 7 + f * 0.05, 9 + f * 0.065); } }
+      G.tapas[0].visible = u.uTapa.value > 0;G.tapas[1].visible = T.base > 0; G.mCuna.visible = G.arco[0].visible = G.arco[1].visible = abierto && llega;
+      for (const o of cuarto) o.visible = T.base === 0;
+    };
+    // la pista se reinició: mismo garage (las medidas no cambian), objeto nuevo y estado de recién llegado
+    G.nueva = () => {
+      if (track.garage) g = track.garage;
+      track.frame(X0, f0); T.base = 0; T.abre = g.sSalida < Infinity ? 99 : -1; if (T.abre > 0) G.cuna();
+      Object.assign(E, { fase: '', onda: -9, puerta: 1, pista: -20, vel: 0, fov: 0, cielo: 0, alto: 0, sal: 99 });
+    };
+    G.cuadro = (dt, gar, s, body, rpm, ox, oy, oz, v, d) => {
+      const fase = gar ? gar.fase : 'no';
+      tramos(dt, s, v);
+      { // la salida: en el tubo el campo se va cerrando con la velocidad; afuera se abre de golpe y el cielo queda un rato más claro
+        const tubo = gar && fase === 'listo' && s > g.sCalle && s < g.sSalida;
+        if (tubo) { E.sal = -1; E.alto += (0 - E.alto) * ease(dt, 0.3); E.fov += (-4.0 * sstep(g.sCalle, g.sCalle + 440, s) * clamp(v / 55, 0, 1) - E.fov) * ease(dt, 0.35); E.cielo += (0 - E.cielo) * ease(dt, 0.3); }
+        else { E.sal = E.sal < 0 ? 0 : E.sal + dt; const k = gar || E.sal < 12 ? Math.exp(-E.sal / 1.6) : 0; E.fov += (5.0 * k - E.fov) * ease(dt, 0.18); E.alto = E.sal < 14 ? (1 - Math.exp(-E.sal / 0.30)) * Math.exp(-E.sal / 2.6) : 0; E.cielo = E.sal < 14 ? 1.9 * (1 - Math.exp(-E.sal / 0.28)) * Math.exp(-E.sal / 3.0) : 0; }
+        if (Math.abs(E.fov) < 0.002) E.fov = 0; G.fov = E.fov; G.cielo = E.cielo; G.alto = E.alto; U.uAlba.value = E.cielo; U.uView.value = NIEBLA * (1 + 0.45 * E.cielo);      // las torres se encienden y se ve más lejos
+        E.vel += (v - E.vel) * ease(dt, 0.12); u.uVel.value = E.vel;
+      }
+      if (fase !== E.fase) { const viejo = E.fase; E.fase = fase; E.t = 0; if (fase === 'espera') Object.assign(E, { onda: -9, puerta: 1, pista: -20 }); if (viejo === '' || fase === 'no') E.seco = true; }
+      E.t += dt; const t = fase === 'encendido' && gar.ign >= 0 ? gar.ign : E.t; let i = 0;
+      let x = 1, y = 1, z = 1, tab = 1, base = 0.5, tau = 0.10;
+      if (fase === 'espera') { x = 0.62; y = z = 0; tab = 0; base = 0.66; }
+      else if (fase === 'silencio') { const k = 1 - sstep(0.15, 1.7, t); x = 0.07 + 0.55 * k; y = z = tab = 0; base = 0.035 + 0.625 * k; E.onda = -9; E.puerta = 1; E.pista = -20; }
+      else if (fase === 'encendido') {
+        // llave: el tablero, un escalón por clic · burro: le baja la tensión, sin pausa hasta que agarra · agarre: colas, filos y la onda que enciende
+        // el recinto, y después los faros
+        const S = etapas(body, gar.dur), ag = S.agarre, bu = sstep(S.burro, S.burro + 0.12, t), ya = t >= ag; tau = 0.05;
+        for (tab = 0, i = 0; i < S.clics.length; i++) tab += sstep(S.clics[i], S.clics[i] + 0.14, t) / S.clics.length;
+        if (!ya) tab *= 1 - 0.34 * bu * (1 + 0.16 * Math.sin((t - S.burro) * 34));
+        z = sstep(ag, ag + 0.22, t); x = 0.07 + 0.93 * sstep(ag, ag + 0.65, t); y = sstep(ag + 0.9, ag + 1.6, t);
+        base = 0.035 + 0.045 * bu; E.onda = ya ? (11 + 4 * golpe(body)) * (1 - Math.exp((ag - t) / 0.55)) + (t - ag) * 4.0 - 1.4 : -9;      // llega a las paredes con el golpe, sin destello
+        const fin = gar.dur || 9; E.puerta = 1 - sstep(Math.min(Math.max(fin - 1.5, ag + 0.75), fin - 0.5), fin - 0.1, t); E.pista = Math.max(-20, (t - fin + 1.0) * 130 - 20);     // la salida se abre mientras el motor se asienta: al tener el mando ya está libre
+      } else if (fase === 'listo') { base = 0.06; E.onda = Math.max(E.onda, 5) + dt * 6; E.puerta = Math.min(E.puerta, 1 - sstep(0, 0.6, t)); E.pista = Math.max(Math.max(E.pista, -20) + dt * 170, s > g.sCalle + 400 ? s - X0 + VER : -20); }
+      else { base = 0.10; E.onda = 99; E.puerta = 0; E.pista = 1e4; }
+      E.pulso = fase === 'encendido' ? (0.22 + 0.26 * golpe(body)) * sstep(-1, 1.5, E.onda) * (1 - sstep(5, 11, E.onda)) : 0;
+      va('motor', fase === 'encendido' || fase === 'listo' ? rpm : 0, dt, 0.16);
+      if (E.seco) { Object.assign(E, { x, y, z, tab, base }); E.seco = false; } else { va('x', x, dt, tau); va('y', y, dt, tau); va('z', z, dt, tau); va('tab', tab, dt, tau); va('base', base, dt, tau); }
+      for (const k of ['x', 'y', 'z', 'tab']) if (E[k] > 0.999) E[k] = 1;
+      G.tab = E.tab; G.luz = E.base; U.uVida.value.set(E.x, E.y, E.z);
+      G.adentro = gar && s < g.sCalle + 4 ? 1 : 0; G.tubo = !!gar && s < g.sSalida;
+      grupo.visible = s < g.sFin + 260 && s > X0 - 700;
+      if (!grupo.visible) return;
+      u.uLuz.value.set(E.base, 0.78); u.uOnda.value = E.onda; u.uPulso.value = E.pulso; u.uMotor.value = E.motor; u.uPuerta.value = E.puerta; u.uPista.value = E.pista - T.base;
+      grupo.position.set(f0.px + f0.tx * T.base - ox, f0.py + f0.ty * T.base - oy, f0.pz + f0.tz * T.base - oz); grupo.updateMatrixWorld(); E.inv.copy(grupo.matrixWorld).invert();
+    };
+    G.mira = (cam) => { if (grupo.visible) u.uCam.value.copy(cam.position).applyMatrix4(E.inv); };
+    for (const o of grupo.children) o.onBeforeRender = (r, sc, cam) => { u.uCam.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(E.inv); o.material.uniformsNeedUpdate = true; };
+    // instrumentos apagados: se atenúan los colores de cada aparato (guardando los suyos). Con el auto prendido no se toca nada
+    const caj = new Map(); let hecho = 1, tabl = null;
+    G.instrumentos = (board, pant) => {
+      if (E.tab === 1 && hecho === 1) return;
+      if (tabl && tabl !== board && caj.has(tabl)) for (const [c, k] of caj.get(tabl)) c.copy(k);
+      if (!caj.has(board)) { const l = [], v = (m) => { if (!m || m.defines && m.defines.CABIN) return; if (m.color) l.push([m.color, m.color.clone()]); for (const k in m.uniforms || {}) { const q = m.uniforms[k].value; if (q && q.isColor) l.push([q, q.clone()]); } }; const vis = new Set(); board.root.traverse((o) => { if (o.material && !vis.has(o.material)) { vis.add(o.material); v(o.material); } }); if (pant) v(pant.material); caj.set(board, l); }
+      for (const [c, k] of caj.get(board)) c.copy(k).multiplyScalar(E.tab);
+      tabl = board; hecho = E.tab;
+    };
+    return G;
   }
 
   // =====================================================================
@@ -2843,7 +3518,10 @@
       render(r) {
         // entrada: mientras el mundo no se ve, se dibuja ella sola
         // y mientras entra en foco, el mundo va aparte: se dibuja en wRT (con mipmaps) y la entrada lo pone de fondo, desenfocado. El menú, nítido
-        const N = R.intro, I = N.I, soft = I.on && !I.solid && I.foc > 0, to = I.solid || soft ? N.empty : scene, mr = R.menu.root;
+        // familia `monitores`: la escena que se ve es la pared, y las vistas del auto se dibujan aparte, de a una
+        const mu = R.muro, mundo = mu.on ? mu.scene : scene, cv = mu.on ? mu.cam : camera;
+        const N = R.intro, I = N.I, soft = I.on && !I.solid && I.foc > 0, to = I.solid || soft ? N.empty : mundo, mr = R.menu.root;
+        if (mu.on) { mu.medida(msRT.width, msRT.height); if (!I.solid) mu.pinta(r); }
         if (N.group.parent !== to) to.add(N.group);
         if (mr.parent !== to) to.add(mr);
         N.u.uFoc.value = 0;
@@ -2855,10 +3533,10 @@
           if (!wRT) wRT = [0, O.msaa].map((samples) => new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
           if (stale) { wRT[0].setSize(msRT.width >> 1, msRT.height >> 1); wRT[1].setSize(msRT.width, msRT.height); }
           const w = wRT[I.foc > 7 ? 0 : 1];
-          for (const q of soft ? [w] : wRT) { r.setRenderTarget(q); r.render(scene, camera); }
+          for (const q of soft ? [w] : wRT) { r.setRenderTarget(q); r.render(mundo, cv); }
           if (soft) { N.u.tW.value = w.texture; N.u.uFoc.value = Math.max(0.01, I.foc * w.height / 1080); }
         } else if (wRT && !I.on) { N.u.tW.value = null; for (const q of wRT) q.dispose(); wRT = null; }      // terminó: no vuelve a hacer falta
-        r.setRenderTarget(msRT); r.render(to, camera);
+        r.setRenderTarget(msRT); r.render(to, cv);
       },
     });
     // umbral suave: con el escalón original las líneas finas "saltan" al cruzarlo
@@ -2871,7 +3549,7 @@
     // ---------- uniforms compartidos ----------
     const U = {
       uGlow: { value: glow },
-      uView: { value: O.fogDist },
+      uView: { value: O.fogDist }, uAlba: { value: 0 },      // uAlba: al salir del túnel las torres se encienden (ver garage)
       uS: { value: 0 },                               // s del jugador
       uArc: { value: new THREE.Vector4() },           // ventana de cinta visible: atrás (0, 1), adelante (1, 0)
       uUp: { value: new THREE.Vector3(0, 1, 0) },     // normal y derecha de la pista donde está el jugador
@@ -2883,6 +3561,7 @@
       uPR: { value: 1 },
       uWet: { value: 0 }, uOsc: { value: 0 }, uFino: { value: 0 }, uMir: { value: 0 }, uLaca: { value: 0 },      // ver LENTES.scene
       uRun: { value: 0 },                             // 0..1: recorrida lenta de la luz de la pista sobre el auto propio
+      uVida: { value: new THREE.Vector3(1, 1, 1) },   // auto propio: filos, faros, colas (0 = apagado). Ver garage
       uShow: { value: 0 },                            // 0..1: luz de vidriera sobre el auto propio (cámara 'menu')
     };
     const mat = (o) => {
@@ -2969,9 +3648,11 @@
     scene.add(floor);
 
     // ---------- pista: materiales ----------
-    const roadMats = pair(() => ({
+    // ram = la misma superficie para los ramales (RAMAL): el asfalto va de vE.x a vE.y y las paredes están en vE.z y vE.w (m desde el eje, en |d|; con
+    // signo del lado del ramal). vG = línea que separa las calzadas, línea de adentro del ramal, cuánto va a trazos la primera, luz de la nariz
+    const roadMk = (ram) => ({
       side: THREE.FrontSide,
-      defines: { HW: 'vB.x', WD: '(vB.x + ' + RUN.toFixed(2) + ')' },
+      defines: Object.assign({ HW: 'vB.x', WD: '(vB.x + ' + RUN.toFixed(2) + ')' }, ram ? { RAMAL: 1 } : {}),
       vertexShader: `
         attribute vec2 aB; varying vec2 vB;      // medio ancho y concavidad en este s
         attribute vec4 aT;  // s local, d, kap, trazada
@@ -2981,7 +3662,14 @@
         attribute vec3 aC; attribute float aS;
         uniform float uS;
         varying vec4 vT; varying vec2 vK; varying vec3 vR, vU, vC, vW; varying float vS;
-        void main(){ vB=aB; vT=aT; vR=aR; vU=aU; vK=aK; vC=aC; vS = aS - uS; vec4 w = modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+        #ifdef RAMAL
+          attribute vec4 aE, aG; varying vec4 vE, vG;
+        #endif
+        void main(){
+          #ifdef RAMAL
+            vE = aE; vG = aG;
+          #endif
+          vB=aB; vT=aT; vR=aR; vU=aU; vK=aK; vC=aC; vS = aS - uS; vec4 w = modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
       fragmentShader: COMMON + ARC + `
         uniform float uBlurS, uMir;
         varying vec4 vT; varying vec2 vK, vB; varying vec3 vR, vU, vC, vW; varying float vS;
@@ -2989,13 +3677,24 @@
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           float x0 = mod(i.x, 128.0), x1 = mod(i.x + 1.0, 128.0);
           return mix(mix(h2(vec2(x0,i.y)), h2(vec2(x1,i.y)), f.x), mix(h2(vec2(x0,i.y+1.0)), h2(vec2(x1,i.y+1.0)), f.x), f.y); }
+        #ifdef RAMAL
+          varying vec4 vE, vG;
+        #endif
         void main(){
+          #ifdef RAMAL
+            float s = vT.x, d = vT.y, a = abs(d);
+          #else
           float s = vT.x, d = clamp(vT.y, -WD, WD), a = abs(d);
+          #endif
           vec3 I = vW - cameraPosition; float dist = length(I); I /= dist;
           // lo transversal se funde con la velocidad (obturador largo): nada pasa titilando a 5-20 Hz
           float wd = fwidth(vT.y), ws0 = fwidth(s), ws = ws0 + uBlurS * 2.0, wk = ws0 + uBlurS * 3.5;
           vec3 edgeC = vec3(0.86, 0.82, 0.98);      // borde del asfalto: blanco lavanda en todos los sectores
+          #ifdef RAMAL
+            float road = (1.0 - clamp((a - vE.y) / max(wd, 1e-4) + 0.5, 0.0, 1.0)) * clamp((a - vE.x) / max(wd, 1e-4) + 0.5, 0.0, 1.0);
+          #else
           float road = 1.0 - clamp((a - HW) / max(wd, 1e-4) + 0.5, 0.0, 1.0);
+          #endif
 
           // asfalto: grano, juntas, y la huella de goma sobre la trazada
           float grainFade = 1.0 - smoothstep(0.10, 0.50, max(ws, wd));
@@ -3004,7 +3703,11 @@
           vec3 asph = vec3(0.0078, 0.0070, 0.0108) * (1.0 + 0.9*g) * (1.0 - 0.52*rub) * (1.0 - 0.75 * uWet);
           asph += vec3(0.13, 0.11, 0.19) * (0.95 * ngCov(s/8.0, 0.012, ws/8.0) + 0.34 * ngCov(d/3.5, 0.0075, wd/3.5) * step(a, HW-0.6)) * (1.0 - 0.45 * uWet);      // junta cada 3,5 m: en una explanada entran más, en una garganta menos
           // caño: la forma la cuentan las líneas que suben por los costados. bk = cuánto de caño hay, up = cuánto trepó este punto
+          #ifdef RAMAL
+            float bk = 0.0, u = a / HW, climb = 0.0;
+          #else
           float bk = smoothstep(0.12, 1.1, vB.y), u = a / HW, climb = min(u * u, 1.6);
+          #endif
           if (bk > 0.0) {
             float lw = 0.018 + dist * 0.00030;
             asph += edgeC * bk * (0.10 * ngLine(a - HW*0.46, lw, wd) + 0.20 * ngLine(a - HW*0.66, lw, wd) + 0.36 * ngLine(a - HW*0.84, lw, wd));
@@ -3014,7 +3717,11 @@
           // escape
           vec3 run = vec3(0.0020, 0.0015, 0.0040);
           run += vC * (0.17 * ngCov(s/4.0, 0.014, ws/4.0) + 0.17 * ngCov((a-HW)/3.0, 0.014, wd/3.0));
+          #ifdef RAMAL
+            run += vC * 0.030 * (exp(-(vE.w - a) * 0.75) + exp(-abs(a - vE.z) * 0.75));
+          #else
           run += vC * 0.030 * exp(-(WD - a) * 0.75);
+          #endif
           vec3 c = mix(run, asph, road);
 
           // reflejos: cielo + línea de las paredes sobre el asfalto, en la terna de la pista (considera la curvatura)
@@ -3031,8 +3738,12 @@
           float lat = d + dot(Rf, R0) * t - 0.5 * vT.z * fw * fw;
           float sg = 0.35 + 0.050 * t;
           float sm = max(0.085 * (1.0 - uFino) + 0.006 * t, 0.8 * min(fwidth(lat), 6.0)), pk = mix(0.35 / sg, min(0.30 / sm, 1.9) * (1.0 + 0.7 * max(uMir - 1.0, 0.0)), uWet); sg = mix(sg, sm, uWet);
-          float q = (WD - abs(lat)) / sg;
-          c += vC * exp(-q*q) * pk * F * 0.95 * gloss * exp(-t / mix(110.0, 260.0, uWet));
+          #ifdef RAMAL
+            float la = lat * sign(d), qa = (la - vE.w) / sg, qb = (la - vE.z) / sg, lin = exp(-qa * qa) + exp(-qb * qb);
+          #else
+          float q = (WD - abs(lat)) / sg, lin = exp(-q*q);
+          #endif
+          c += vC * lin * pk * F * 0.95 * gloss * exp(-t / mix(110.0, 260.0, uWet));
           if (bk > 0.0) {                                        // en el caño cada lado refleja además la línea de borde del otro
             float t2 = max(vB.y - hh, 0.0) / ru, f2 = dot(Rf, Fw) * t2, l2 = d + dot(Rf, R0) * t2 - 0.5 * vT.z * f2 * f2, s2 = 0.30 + 0.045 * t2, q2 = (HW - abs(l2)) / s2;
             c += edgeC * exp(-q2*q2) * (0.30 / s2) * F * 1.5 * gloss * bk * exp(-t2 / 90.0) * smoothstep(1.0, 0.8, u) * road;
@@ -3042,7 +3753,17 @@
           float e = a - (HW - 0.12);
           float hw = 0.075 + dist * 0.00042;
           float soft = 0.5 + 0.5 * smoothstep(2.0, 16.0, dist);   // pegada al auto ocupa mucha pantalla: más tenue, para que no destelle al asomar
+          #ifdef RAMAL
+            // borde de afuera, el de adentro del ramal, y la línea que separa las calzadas: a trazos mientras se puede elegir, entera cerca de la isleta
+            float tr = mix(1.0, ngCov(s/16.0, 0.45, (ws0 + uBlurS * 8.0)/16.0), vG.z), eo = a - (vE.y - 0.12), ei = a - vG.y;
+            float wo = smoothstep(0.0, 0.5, vE.y - vG.x), wi = smoothstep(0.08, 0.45, vG.y - vG.x);
+            c += edgeC * soft * 1.75 * (wo * ngLine(eo, hw, wd) + mix(0.30, 1.0, smoothstep(5.0, 40.0, dist)) * (wi * ngLine(ei, hw, wd) + tr * ngLine(a - vG.x, hw, wd))) + edgeC * 0.026 * (wo * exp(-abs(eo) * 1.9) + wi * exp(-abs(ei) * 1.9));
+            // la cuña muerta entre las dos líneas se enciende en ámbar hacia la nariz: luz pareja, nada pasa titilando
+            float gore = smoothstep(vG.x, vG.x + 0.3, a) * (1.0 - smoothstep(vG.y - 0.3, vG.y, a));
+            c += vec3(1.0, 0.46, 0.14) * vG.w * (0.42 * gore + 0.05 * exp(-abs(a - 0.5 * (vG.x + vG.y)) * 0.9)) * mix(0.35, 1.0, smoothstep(4.0, 30.0, dist));
+          #else
           c += edgeC * (1.75 * soft * ngLine(e, hw, wd) + 0.026 * exp(-abs(e) * 1.9));
+          #endif
 
           // pianos
           float kv = d > 0.0 ? vK.y : vK.x;
@@ -3054,14 +3775,19 @@
             vec3 warm = mix(vec3(0.050, 0.014, 0.004), vec3(0.80, 0.33, 0.10) * 0.72, seg) * ridge * (0.3 + 0.7 * soft);
             c = mix(c, warm, m * min(kv * 3.0, 1.0));
           }
+          #ifdef RAMAL
+            c = mix(c, ngSky(I), max(ngFog(dist), 1.0 - ngArc(vS)));      // opaco siempre: en las puntas de la cinta visible se hace cielo
+          #else
           c = mix(c, ngSky(I), ngFog(dist));
+          #endif
           float A = 1.0;
           #ifdef FADE
             A = ngArc(vS);
           #endif
           gl_FragColor = vec4(max(c + ngDither(gl_FragCoord.xy), 0.0), A);
         }`,
-    }));
+    });
+    const roadMats = pair(() => roadMk(false));
 
     // vientre de la cinta: losa oscura facetada con costillas, quillas y filos de luz
     const bellyMats = pair(() => ({
@@ -3173,7 +3899,7 @@
     }
     const _col = new THREE.Color();
     const mkF = () => ({ px: 0, py: 0, pz: 0, tx: 1, ty: 0, tz: 0, rx: 0, ry: 0, rz: 1, ux: 0, uy: 1, uz: 0 });
-    const F0 = mkF(), F1 = mkF();
+    const F0 = mkF(), F1 = mkF(), limW = { l: 0, r: 0 };
     const kapAt = (k) => track.kap(clamp(k, track.firstK, track.lastK));
     function kerb(k, side) {        // side = +1 derecha. Adentro en la curva; afuera en entrada y salida.
       const kp = kapAt(k) * side;
@@ -3207,8 +3933,13 @@
           put3(b.position.array, n, x + f.rx * d + f.ux * h, y + f.ry * d + f.uy * h, z + f.rz * d + f.uz * h);
           b.aB.array[n] = hw; put3(b.aT.array, n, j * DS, d, B[1]); put3(b.aC.array, n, _col.r, _col.g, _col.b); b.aS.array[n] = s;
         }
+        // del lado del garage la pared es otra: va por afuera de la calle, y en la losa no hay (el recinto trae las suyas)
+        const gg = track.garage, lz = gg && s >= gg.sAtras - DS && s < gg.sFin && track.limits ? track.limits(s, limW) : null, ceg = lz && s <= gg.sSalida;
+        let rl = 0; for (const S of rams) if (S.listo && s > S.r.sAbre && s < S.r.sFin) rl = S.r.lado;      // del lado de un ramal, la pared la trae el ramal
+        const px = pta.ex;                                       // donde se abre la puerta de regreso, la pared la pone la puerta
         for (let q = 0; q < 2; q++) for (let i = 0; i < 2; i++) {
-          const n = q * ROWS * 2 + j * 2 + i, d = (q ? 1 : -1) * (hw + RUN), y0 = i * WALL_T, h = y0 + sec(hw + RUN);
+          const mio = lz && (q ? 1 : -1) === gg.lado, wide = mio ? Math.abs(q ? lz.r : lz.l) : hw + RUN, nada = mio && ceg || rl === (q ? 1 : -1) || px &&(q ? 1 : -1) === px.lado && s >= px.s0 && s < px.sPuerta;
+          const n = q * ROWS * 2 + j * 2 + i, d = (q ? 1 : -1) * wide, y0 = i * WALL_T * (nada ? 0 : 1), h = y0 + (mio ? 0 : sec(hw + RUN));
           put3(w.position.array, n, x + f.rx * d + f.ux * h, y + f.ry * d + f.uy * h, z + f.rz * d + f.uz * h);
           w.aT.array[n * 2] = j * DS; w.aT.array[n * 2 + 1] = y0; w.aS.array[n] = s;
           put3(w.aC.array, n, _col.r, _col.g, _col.b); put3(w.aU.array, n, f.ux, f.uy, f.uz);
@@ -3240,6 +3971,7 @@
       for (let n = 0; n < NT; n++) writeTower(n);
       for (let i = 0; i < Math.min(signs.n, NSG); i++) writeSign(i);
       for (const q of fils) placeFil(q);
+      placePuerta(); for (const S of rams) if (S.r) placeRam(S);
       for (let i = 0; i < NARCH; i++) if (arches[i].b !== null) writeArch(i);
     }
 
@@ -3253,7 +3985,7 @@
       #endif
       varying vec4 vM; varying vec3 vN, vW, vC, vU, vR, vH; varying float vB;
       #ifdef ESPEJO
-        varying float vAlt;
+        varying float vAlt, vCerca;
         #define POS vec3(position.x, -position.y, position.z)
         #define NOR vec3(normal.x, -normal.y, normal.z)
       #else
@@ -3272,6 +4004,9 @@
           vC = uCol; vB = uBrake; vU = uUp; vR = uSide;
         #endif
         vec4 w = m * vec4(POS, 1.0);
+        #ifdef ESPEJO
+          vCerca = dot(w.xyz - m[3].xyz, normalize(cameraPosition - m[3].xyz));      // m hacia la cámara desde el centro del auto
+        #endif
         vN = mat3(m) * NOR;
         vec3 hd = vec3(${(1.45 + AX_R).toFixed(3)}, 0.80, 0.0);                 // casco: el vidrio trae dónde va (glassCode)
         if (aMat.z < -1.5 && aMat.z > -2.5 && aMat.x > 1.0) { float k = floor(aMat.x + 0.5), a = floor(k / 512.0), b = floor((k - a * 512.0) / 4.0); hd += vec3((a - 50.0) * 0.01, (b - 50.0) * 0.01, (k - a * 512.0 - b * 4.0 - 1.0) * ${SEAT.toFixed(2)}); }
@@ -3304,7 +4039,7 @@
     const CAR_FS = COMMON + LIT + `
       uniform float uAcc, uShow, uLaca;
       #ifdef ESPEJO
-        uniform float uMir; varying float vAlt;
+        uniform float uMir; varying float vAlt, vCerca;
         #ifdef RING
           #define ALT 0.05
         #else
@@ -3312,7 +4047,14 @@
         #endif
       #endif
       #ifdef OWN
-        uniform float uRun;
+        uniform float uRun; uniform vec3 uVida;      // cuánto están prendidos filos, faros y luces de cola: en el garage el auto arranca apagado
+        #define VX uVida.x
+        #define VY uVida.y
+        #define VZ uVida.z
+      #else
+        #define VX 1.0
+        #define VY 1.0
+        #define VZ 1.0
       #endif
       #ifdef CABIN
         uniform vec3 uIC, uIP[2];      // luz de los instrumentos y desde dónde sale
@@ -3338,12 +4080,13 @@
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
         #ifdef ESPEJO
           // lo mismo, dado vuelta debajo del asfalto: de la laca negra solo llegan al espejo las luces. Cuanto más rasante la mirada, más refleja
-          { vec3 e = vC * max(vM.y, 0.0) * uAcc;
+          { vec3 e = vC * max(vM.y, 0.0) * uAcc * VX;
             #ifdef RING
               e *= vB * mix(0.22, 1.0, smoothstep(12.0, 75.0, dist));
             #else
-              e += vec3(0.95, 0.92, 1.0) * max(-vM.y, 0.0) * 1.5 * smoothstep(-0.05, 0.12, dot(V, cross(vU, vR)));
-              if (vM.z > 0.0) e += vec3(1.0, 0.020, 0.012) * (vM.z < 1.5 ? mix(1.05, 3.4, vB) : vM.z < 2.5 ? 3.2 * vB : 1.0);
+              e += VY * vec3(0.95, 0.92, 1.0) * max(-vM.y, 0.0) * 1.5 * smoothstep(-0.05, 0.12, dot(V, cross(vU, vR)));
+              if (vM.z > 0.0) e += VZ * vec3(1.0, 0.020, 0.012) * (vM.z < 1.5 ? mix(1.05, 3.4, vB) : vM.z < 2.5 ? 3.2 * vB : 1.0) * smoothstep(-0.05, 0.12, -dot(V, cross(vU, vR)));
+              e *= 0.10 + 0.90 * smoothstep(-1.1, 0.1, vCerca);      // el reflejo no se tapa a sí mismo: la mitad del auto que está del otro lado (la cola, visto de frente) se apaga acá
             #endif
             e *= smoothstep(0.0, 0.004, dot(V, vU)) * (1.0 - smoothstep(180.0, 320.0, dist));      // solo desde arriba de su propio piso y de cerca: el de otro tramo no se cuela a través de este
             gl_FragColor = vec4(min(e * min(uMir * (0.06 + 0.44 * pow(1.0 - min(abs(dot(V, vU)), 1.0), 4.0)), 0.48) * exp(-max(vAlt, 0.0) * ALT) * (1.0 - ngFog(dist)), 5.0), 1.0); return; }
@@ -3386,10 +4129,10 @@
         #ifdef RING
           acc *= mix(0.22, 1.0, smoothstep(12.0, 75.0, dist));   // se apaga al acercarse: que al salir de cuadro no dé un salto de luz
         #endif
-        c += vC * max(vM.y, 0.0) * acc + vC * min(vM.w, 1.0) * 0.004;
-        c += vec3(0.95, 0.92, 1.0) * max(-vM.y, 0.0) * 1.5 * smoothstep(-0.05, 0.12, dot(V, cross(vU, vR)));      // faros: luz fija, solo hacia adelante
+        c += vC * max(vM.y, 0.0) * acc * VX + vC * min(vM.w, 1.0) * 0.004;
+        c += VY * vec3(0.95, 0.92, 1.0) * max(-vM.y, 0.0) * 1.5 * smoothstep(-0.05, 0.12, dot(V, cross(vU, vR)));      // faros: luz fija, solo hacia adelante
         #ifndef RING
-          if (vM.z > 0.0) c += vec3(1.0, 0.020, 0.012) * (vM.z < 1.5 ? mix(1.05, 3.4, vB) : vM.z < 2.5 ? 3.2 * vB : 1.0);
+          if (vM.z > 0.0) c += VZ * vec3(1.0, 0.020, 0.012) * (vM.z < 1.5 ? mix(1.05, 3.4, vB) : vM.z < 2.5 ? 3.2 * vB : 1.0);
         #endif
         #ifdef OWN
           if (uShow > 0.0) {
@@ -3688,7 +4431,7 @@
         varying vec3 vP, vN, vW, vC; varying vec4 vD;
         void main(){ vP = position; vN = normal; vC = iCol; vD = iDim; vec4 w = modelMatrix*instanceMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
       fragmentShader: COMMON + `
-        varying vec3 vP, vN, vW, vC; varying vec4 vD;
+        varying vec3 vP, vN, vW, vC; varying vec4 vD; uniform float uAlba;
         void main(){
           vec3 I = vW - cameraPosition; float dist = length(I); I /= dist;
           vec3 m = vP * vD.xyz;
@@ -3703,7 +4446,7 @@
             float band = ngCov(m.y / 12.0, 0.012, wy / 12.0);
             c += vC * (edge * (0.05 + 0.80 * g) + band * 0.20 * (0.15 + g));
             c += vC * 0.75 * ngLine(vD.y - m.y - lw, lw, wy);
-            c += vC * 0.010 * g;
+            c += vC * 0.010 * g + uAlba * vC * (0.55 * edge + 0.10 * band + 0.022 * (0.3 + g));
           } else {
             // azotea: marco de luz (se ven desde arriba)
             float e = min(0.5 * vD.x - abs(m.x), 0.5 * vD.z - abs(m.z)), we = max(fwidth(m.x), fwidth(m.z));
@@ -3714,6 +4457,17 @@
     }), NT, { iCol: 3, iDim: 4 });
     towers.count = NT;
 
+    // Garage de largo indefinido: al fijarse la boca (track.rev cambia) lo que estaba dibujado como recta pasa a ser la pista de verdad. Se tira
+    // y se rehace de a poco, de adelante hacia lejos, mientras el auto sigue en el túnel: no se ve ni traba. rehace = cuadros que quedan de eso
+    let rev = track.rev || 0, rehace = 0;
+    function olvidar() {
+      const g = track.garage; rev = track.rev || 0; rehace = 100;
+      for (const C of chunks) if (C.c !== null && (C.c + 1) * CHUNK * DS > g.sSalida - DS) { C.c = null; C.g.visible = false; }      // desde la boca: ahí cambian también las paredes
+      cHi = Math.min(cHi, Math.ceil(g.sRehecho / (CS * DS)) - 1);
+      for (let i = 0; i < NB; i++) if (blocks[i] !== null && (blocks[i] + 1) * BLK * DS > g.sRehecho) { blocks[i] = null; for (let n = i * PER; n < (i + 1) * PER; n++) tw.H[n] = 0; }
+      for (const a of arches) if (a.b !== null && a.s > g.sRehecho - DS) a.b = null;
+      signs.i = 0; signs.end = signs.chev = -1e9;
+    }
     const _q = new THREE.Quaternion(), _e = new THREE.Euler();
     // matriz de instancia: columnas X·sx, Y·sy, Z·sz y posición relativa al origen flotante
     function setM(mesh, n, x, y, z, X, Y, Z, sx, sy, sz) {
@@ -3742,7 +4496,7 @@
     function scanTrack() {                // guarda la cinta nueva; si pisa una torre ya puesta, la baja (a >1.8 km)
       const hi = Math.floor(track.lastK / CS);
       if (cHi < 0) { cLo = Math.ceil(track.firstK / CS); cHi = cLo - 1; }
-      while (cHi < hi) {
+      for (let tope = rehace > 0 ? 80 : 1e9; cHi < hi && tope > 0; tope--) {
         cHi++;
         const i = mod(cHi, CN), f = track.frame(cHi * CS * DS, F0);
         cX[i] = f.px; cY[i] = f.py; cZ[i] = f.pz;
@@ -3766,18 +4520,19 @@
           tw.l[n] = tw.w[n] * (0.5 + hash(b, 60 + j)); tw.a[n] = th + (hash(b, 70 + j) - 0.5) * 0.5;
           tw.H[n] = kind === 0 ? f.py * (0.45 + 0.9 * e) : kind === 1 ? 60 + 440 * e * e : 12 + 55 * e * e;
           for (let q = cLo; q <= cHi && tw.H[n] > 0; q++) cut(n, mod(q, CN));
+          for (const S of rams) if (tw.H[n] > 0 && S.pts.length) cutPts(n, S.pts);
           sector((b * BLK + 500) * DS, _col);
           const l = kind === 0 ? 0.9 : kind === 1 ? 0.7 : 0.5;
           A.iCol.setXYZ(n, _col.r * l, _col.g * l, _col.b * l);
           A.iDim.setXYZW(n, tw.w[n], 1, tw.l[n], hash(b, 80 + j) > 0.45 ? 1 : 0);
-          if (!started) tw.h[n] = tw.H[n];
+          if (!started || rehace > 0) tw.h[n] = tw.H[n];
         }
         writeTower(n);
       }
       A.iCol.needsUpdate = true;
     }
     function growTowers(dt, k) {
-      const e = ease(dt, 1.4);
+      const e = rehace > 0 ? 1 : ease(dt, 1.4);
       for (let i = 0; i < NB; i++) {
         if (blocks[i] === null) continue;
         const old = blocks[i] * BLK < k - BEHIND + 120;           // por salir de la ventana: se hunde
@@ -3908,10 +4663,22 @@
     }
     let filN = 0;
     const placeFil = (q) => q.m.position.set(q.x - ox, q.y - oy, q.z - oz);
-    function addFil(k0, k1, out, j, sev, lift, zi) {
+    // pared de un lado (out = ±1) de la calzada por la que se va: la pista, o el ramal (ram). Sin ramales es siempre ±wallD
+    const COR = { n: 1, l: 0, r: 0, pl: 0, pr: 0, lado: 0, wIn: 0, wOut: 0, pIn: 0, pOut: 0, ramal: -1 };
+    function muroD(s, out, ram) {
+      if (!track.ramales) return out * wdAt(s);
+      const c = track.corridors(s, COR);
+      if (!ram) return out > 0 ? c.r : c.l;
+      if (c.n === 2) return out > 0 ? Math.max(c.wIn, c.wOut) : Math.min(c.wIn, c.wOut);
+      return out === c.lado ? (out > 0 ? c.r : c.l) : (c.lado || 1) * (hwAt(s) + 1.9);
+    }
+    function addFil(k0, k1, out, j, sev, lift, zi, ram) {
       const q = fils[filN++ % NF], A = q.m.geometry.attributes, P = [];
+      // donde hay un ramal la pared salta en la punta de la isleta: el trazo va derecho de la que tiene al nacer a la que tiene al caer
+      const cruza = !!ram || track.ramales && [0, 0.25, 0.5, 0.75, 1].some((t) => track.corridors((k0 + (k1 - k0) * t) * DS, COR).lado !== 0);
+      const mu = (k, o, t) => (cruza ? muroD(k0 * DS, o, ram) * (1 - t) + muroD(k1 * DS, o, ram) * t : muroD(k * DS, o, ram));
       for (let i = 0; i <= FN; i++) {
-        const t = i / FN, k = k0 + (k1 - k0) * t, f = track.frame(k * DS, F0), a = Math.PI * Math.pow(t, 1.55), d = out * (wdAt(k * DS) - 0.7 - j * 0.9) * Math.cos(a), h = secY(k * DS, d) + 1.15 + (10.5 + lift - j * 1.3) * Math.sin(a);
+        const t = i / FN, k = k0 + (k1 - k0) * t, f = track.frame(k * DS, F0), a = Math.PI * Math.pow(t, 1.55), dA = mu(k, out, t) - out * (0.7 + j * 0.9), dB = mu(k, -out, t) + out * (0.7 + j * 0.9), d = (dA + dB) / 2 + (dA - dB) / 2 * Math.cos(a), h = secY(k * DS, d) + 1.15 + (10.5 + lift - j * 1.3) * Math.sin(a);
         P.push([f.px + f.rx * d + f.ux * h, f.py + f.ry * d + f.uy * h, f.pz + f.rz * d + f.uz * h, k * DS]);
         const w = 2 * (h - secY(k * DS, d)); P[i].push(f.ux * w, f.uy * w, f.uz * w);
       }
@@ -3934,57 +4701,312 @@
     // su lado, y en ámbar
     const LIFT2 = 6, CHAIN = 3.0;                               // m | s entre el vértice de una y la frenada de la otra
     const worse = (z) => { const y = track.zone(z.i + 1); return y && y.grade > z.grade && y.sBrake - z.sApex < CHAIN * (z.vApex + y.vIn) / 2 ? y : null; };
-    function chevrons(s, s1, n, out, amber) {                    // siempre hay al menos un grupo, y ninguno sale incompleto
+    // Q = estado de la calzada (end, chev); ram = ramal al que pertenece la zona, o nada si es la pista
+    function chevrons(s, s1, n, out, amber, Q, ram) {            // siempre hay al menos un grupo, y ninguno sale incompleto
       const w = CHEV * (n - 1);
       do {
-        for (let j = 0; j < n; j++) { const q = s + j * CHEV, wd = wdAt(q); addSign(q / DS, out * (wd - 0.06), 2.5 + secY(q, wd), (out < 0 ? 3 : 4) + (amber ? 0.25 : 0), 2.6, 2.4, out); }
-        signs.chev = s + w; s += GAP[n - 1];
+        for (let j = 0; j < n; j++) { const q = s + j * CHEV, d = muroD(q, out, ram) - out * 0.06; addSign(q / DS, d, 2.5 + secY(q, d), (out < 0 ? 3 : 4) + (amber ? 0.25 : 0), 2.6, 2.4, out); }
+        Q.chev = s + w; s += GAP[n - 1];
       } while (s + w <= s1);
     }
-    function brakeZone(z) {
-      const n = z.grade, out = -z.dir, y = worse(z);
-      const a0 = Math.max(z.kBrake - Math.round(WARN * z.vIn / DS), track.firstK), a1 = z.kTurn, lift = a0 < signs.end + 4 ? LIFT2 : 0;
-      if (a1 - a0 > 24) for (let j = 0; j < n; j++) addFil(a0 + j * 5, a1, out, j, [0.15, 0.5, 1][n - 1], lift, z.i);
-      chevrons(Math.max(z.sTurn, signs.chev + GAP[n - 1] - CHEV * (n - 1)), y ? z.sApex : z.sExit, n, out);
+    function brakeZone(z, Q, y, ram) {
+      const n = z.grade, out = -z.dir;
+      const a0 = Math.max(z.kBrake - Math.round(WARN * z.vIn / DS), ram ? ram.kNariz - 40 : track.firstK), a1 = z.kTurn, lift = a0 < Q.end + 4 ? LIFT2 : 0;
+      if (a1 - a0 > 24) for (let j = 0; j < n; j++) addFil(a0 + j * 5, a1, out, j, [0.15, 0.5, 1][n - 1], lift, z.i, ram);
+      chevrons(Math.max(z.sTurn, Q.chev + GAP[n - 1] - CHEV * (n - 1)), y ? z.sApex : z.sExit, n, out, false, Q, ram);
       if (y) {
-        const s = Math.max(z.sApex, signs.chev + 10), s1 = y.sTurn - 6;
-        if (s + CHEV * (y.grade - 1) < s1) chevrons(s, s1, y.grade, -y.dir, true);
+        const s = Math.max(z.sApex, Q.chev + 10), s1 = y.sTurn - 6;
+        if (s + CHEV * (y.grade - 1) < s1) chevrons(s, s1, y.grade, -y.dir, true, Q, ram);
       }
-      signs.end = z.kApex;
+      Q.end = z.kApex;
     }
     function scanSigns() {
-      const S = signs, N = track.zoneCount, top = track.lastK - 4;
+      const S = signs, N = track.zoneCount, top = track.ramales ? Math.min(track.lastK - 4, track.ramalK) : track.lastK - 4;      // con ramales: cuando ya se sabe si ahí hay uno
       for (S.i = Math.max(S.i, N - 256); S.i < N; S.i++) {
         const z = track.zone(S.i);
         if (!z || z.kExit < track.firstK) continue;
         if (z.kExit > top || (S.i === N - 1 && track.zoneK < z.kApex + 170)) break;      // todavía no se sabe si atrás viene otra
-        brakeZone(z);
+        brakeZone(z, S, worse(z));
+        if (rehace > 0) { S.i++; break; }                       // de a una por cuadro
       }
+    }
+
+    // ---------- puerta de regreso (track.exit) ----------
+    // En la banquina, adelante, la pared se corre hacia afuera, el piso la sigue y aparece un túnel corto con el marco encendido: es la misma
+    // familia que el garage. Una sola malla con todo; cada vértice sabe dónde está cerrada (la pared de siempre) y dónde abierta, y uAb lo lleva.
+    // aT = (m desde sPuerta, m desde la pared vieja, altura, tipo): 0 pared, 1 piso, 2 túnel, 3 plafón, 4 marco, 5 fondo.
+    // Los plafones y todo lo demás se apagan con uP, el avance del auto adentro
+    const PTR = 18, PPA = 104, PPY = 1.9, PPR = 1.0, PIN = 0.15, POUT = 4.3;      // m entre plafones | filas | perfil del túnel
+    const pPerfil = [[PIN, 0], [PIN, PPY * 0.5]]; for (let i = 0; i <= 12; i++) { const a = Math.PI * (1 - i / 12); pPerfil.push([(PIN + POUT) / 2 + (POUT - PIN) / 2 * Math.cos(a), PPY + PPR * Math.sin(a)]); } pPerfil.push([POUT, PPY * 0.5], [POUT, 0]);
+    const PNV = PPA * (4 + 5 + pPerfil.length) + 900, PNI = PPA * 6 * (2 + 4 + pPerfil.length) + 2400;
+    const pta = { ex: null, ab: 0, x: 0, y: 0, z: 0, sucios: [], cierra: false, n: 0, m: 0 }, pGeo = new THREE.BufferGeometry();
+    for (const [k, z] of [['position', 3], ['aC', 3], ['aN', 3], ['aT', 4]]) pGeo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(PNV * z), z));
+    pGeo.setIndex(new THREE.BufferAttribute(new Uint16Array(PNI), 1)); pGeo.setDrawRange(0, 0);
+    const pU = { uAb: { value: 0 }, uP: { value: 0 }, uLar: { value: 60 }, uCol: { value: new THREE.Color() }, uSg: { value: 1 }, uVe: { value: 0 } };      // uVe: el auto está en el carril y ve los plafones reflejados en el piso del túnel
+    const ptaMat = (mir) => mat({
+      side: THREE.DoubleSide, uniforms: pU,
+      vertexShader: `attribute vec3 aC, aN; attribute vec4 aT; uniform float uAb; uniform vec3 uUp; varying vec3 vW, vN; varying vec4 vT;
+        void main(){ vec3 p = mix(aC, position, uAb); vT = aT; vN = aN; ${mir ? 'p -= uUp * 2.0 * aT.z * uAb;' : ''}
+          vec4 w = modelMatrix * vec4(p, 1.0);
+          if (aT.w > 3.5 && aT.w < 4.5) w.xyz += aN * max(0.055, distance(w.xyz, cameraPosition) * 0.0017) * uAb;      // el marco se lee también de lejos
+          vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: COMMON + `uniform float uAb, uP, uLar, uSg, uVe; uniform vec3 uCol; varying vec3 vW, vN; varying vec4 vT;
+        const vec3 FRIO = vec3(0.80, 0.77, 0.92), TIBIO = vec3(1.0, 0.50, 0.16);
+        float luz(float x){ return (1.0 - 0.55 * clamp(x / uLar, 0.0, 1.0)) * (1.0 - smoothstep(0.0, 0.8, uP)); }
+        void main(){
+          float d = distance(vW, cameraPosition), k = floor(vT.w + 0.5), y = vT.z, x = vT.x, n = floor(x / ${PTR}.0), q = (fract(x / ${PTR}.0) - 0.5) * ${PTR}.0, on = luz((n + 0.5) * ${PTR}.0); vec3 c;
+          ${mir ? 'if (k < 2.5 || k > 4.5) discard;' : ''}
+          if (k < 0.5) {                                         // la pared, igual que la de siempre
+            float line = ngLine(y - 1.1, 0.028 + min(d * 0.00030, 0.17), fwidth(y)), in1 = 1.0 - smoothstep(1.08, 1.12, y);
+            c = uCol * (0.030 + 0.085 * exp(-abs(1.1 - y) * 4.0) + 0.045 * exp(-y * 5.0)) * in1 + mix(uCol, vec3(0.92, 0.88, 1.0), 0.30) * line * 1.55;
+          } else if (k < 1.5) {                                  // piso: laca; los bordes del carril llevan hasta la puerta y ahí terminan
+            float w = fwidth(vT.y) + 1e-4, e = min(abs(vT.y - vN.x), abs(vT.y - vN.y)), hw = 0.045 + d * 0.0004, in1 = step(vN.x - 0.1, vT.y) * step(vT.y, vN.y + 0.1);
+            c = vec3(0.0036, 0.0031, 0.0056) + vec3(0.86, 0.82, 0.98) * 1.15 * ngLine(e, hw, w) * in1 * smoothstep(2.0, -14.0, x) * smoothstep(0.0, 1.0, uAb) * vN.z;
+            c += FRIO * 0.030 * on * step(0.0, x) * exp(-abs(q) * 0.55);
+          } else if (k < 2.5) {
+            if (gl_FrontFacing == (uSg > 0.0)) {                 // adentro
+              float h = max(abs(y - 1.1) - 0.70, 0.0), r = sqrt(q * q + h * h * 9.0);
+              c = vec3(0.0034, 0.0029, 0.0058) * (1.0 - 0.9 * uP) + FRIO * on * (0.085 * exp(-r * 1.1) + 0.014 * exp(-r * 0.28));
+            } else c = vec3(0.0040, 0.0033, 0.0075) + uCol * 0.05 * exp(-y * 1.5) + uCol * 0.40 * ngLine(vT.y - ${((PIN + POUT) / 2).toFixed(3)}, 0.02 + d * 0.0004, fwidth(vT.y)) * step(${PPY.toFixed(1)}, y);
+          } else if (k < 3.5) c = FRIO * 1.75 * on * mix(0.36, 1.0, smoothstep(4.0, 22.0, d));
+          else if (k < 4.5) c = mix(FRIO, TIBIO, 0.55) * 1.35 * (1.0 - smoothstep(0.0, 0.5, uP)) * mix(0.35, 1.0, smoothstep(2.0, 14.0, d));
+          else c = vec3(0.0);
+          ${mir ? 'c *= 0.20 * exp(-y * 0.5) * smoothstep(0.5, 1.0, uAb) * (k < 3.5 ? uVe * (1.0 - smoothstep(24.0, 44.0, d)) : 1.0);' : ''}
+          gl_FragColor = vec4(c * (1.0 - ngFog(d)) + ngDither(gl_FragCoord.xy), 1.0); }`,
+    });
+    const pMesh = new THREE.Mesh(pGeo, ptaMat(false)), pMirr = new THREE.Mesh(pGeo, enPiso(ptaMat(true)));
+    pMesh.frustumCulled = pMirr.frustumCulled = pMesh.visible = pMirr.visible = false; pMesh.renderOrder = -14.7; pMirr.renderOrder = -14.5; scene.add(pMesh, pMirr);
+    pMesh.material.polygonOffset = true; pMesh.material.polygonOffsetFactor = -1; pMesh.material.polygonOffsetUnits = -2;      // el piso va al ras de la banquina
+    const placePuerta = () => { pMesh.position.set(pta.x - ox, pta.y - oy, pta.z - oz); pMirr.position.copy(pMesh.position); };
+    function armarPuerta(x) {
+      const L = x.lado, P = pGeo.attributes, I = pGeo.index.array, q = { x: 0, y: 0, z: 0 }, ln = { a: 0, b: 0 }, lm = { l: 0, r: 0 }, W = (s) => wdAt(s); let n = 0, m = 0;
+      track.embedS(x.s0, L * W(x.s0), 0, q); pta.x = q.x; pta.y = q.y; pta.z = q.z;
+      // vértice: s, metros desde la pared vieja (a) y alto, abierto y cerrado
+      const pon = (A, s, a, h) => { track.embedS(s, L * (W(s) + a), h, q); A.setXYZ(n, q.x - pta.x, q.y - pta.y, q.z - pta.z); };
+      const v = (s, a, h, a0, h0, y, k) => { pon(P.position, s, a, h); pon(P.aC, s, a0, h0); P.aN.setXYZ(n, 0, 0, 0); P.aT.setXYZW(n, s - x.sPuerta, a, y, k); return n++; };
+      const cuad = (a, b, c, d) => { I[m++] = a; I[m++] = b; I[m++] = c; I[m++] = b; I[m++] = d; I[m++] = c; };
+      const fuera = (s) => { track.limits(Math.min(s, x.sFin - 0.01), lm); return Math.abs(L > 0 ? lm.r : lm.l) - W(s); };
+      const filas = (a, b, f, w) => { const N = Math.max(1, Math.ceil((b - a) / 2)); let ant = -1; for (let i = 0; i <= N; i++) { const o = n; f(a + (b - a) * i / N, i / N); if (ant >= 0) for (let j = 0; j + 1 < w; j++) cuad(ant + j, ant + j + 1, o + j, o + j + 1); ant = o; } };
+      filas(x.s0, x.sPuerta, (s) => { const a = fuera(s); v(s, a, 0, 0, 0, 0, 0); v(s, a, WALL_T, 0, WALL_T, WALL_T, 0); }, 2);      // la pared que se corre
+      filas(x.sPuerta, x.sPuerta + 2.4, (s) => { v(s, 0, 0, 0, 0, 0, 0); v(s, 0, WALL_T, 0, WALL_T, WALL_T, 0); }, 2);                 // y donde vuelve a empezar la de siempre
+      filas(x.s0, x.sFin - 0.02, (s) => {                        // piso
+        const a = fuera(s); track.lane(s, ln); const p = Math.abs(ln.a) - W(s), r = Math.abs(ln.b) - W(s), i0 = Math.min(s < x.sPuerta ? p - 0.3 : PIN, a), ini = sstep(x.s0, x.s0 + 24, s);
+        for (let j = 0; j < 5; j++) { const e = i0 + (a - i0) * j / 4, i = v(s, e, 0.018, Math.min(e, 0), 0.018, 0, 1); P.aN.setXYZ(i, p, r, ini); }
+      }, 5);
+      filas(x.sPuerta, x.sFin, (s) => { for (const [a, y] of pPerfil) v(s, a, y, a, -0.05, y, 2); }, pPerfil.length);                  // túnel: sube del piso
+      { const o = n; for (const [a, y] of pPerfil) v(x.sFin - 0.03, a, y, a, -0.05, y, 5); for (let j = 1; j + 1 < pPerfil.length; j++) { I[m++] = o; I[m++] = o + j; I[m++] = o + j + 1; } }
+      for (let c = x.sPuerta + PTR / 2; c < x.sFin - 6; c += PTR) for (const [a0, a1] of [[PIN, PIN + 0.12], [POUT - 0.12, POUT]]) {      // plafones
+        const o = n; for (const s of [c - 0.05, c + 0.05]) for (const h of [0.42, 1.78]) for (const a of [a0, a1]) v(s, a, h, a, -0.05, h, 3);
+        for (const [a, b, d, e] of [[0, 1, 2, 3], [4, 5, 6, 7], [0, 4, 1, 5], [2, 6, 3, 7], [0, 2, 4, 6], [1, 3, 5, 7]]) cuad(o + a, o + b, o + d, o + e);
+      }
+      { // marco de la boca: una cinta que copia el perfil; aN la ensancha con la distancia
+        const s = x.sPuerta - 0.04, c = (PIN + POUT) / 2; let ant = -1; track.frame(s, F1);
+        for (const [a, y] of pPerfil) {
+          const ny = y > PPY ? (y - PPY) / PPR : 0, na = y > PPY ? (a - c) / ((POUT - PIN) / 2) : Math.sign(a - c), l = Math.hypot(na, ny) || 1, o = n;
+          for (const e of [-1, 1]) { const i = v(s, a, y, a, -0.05, y, 4), u = e * na / l * L, w = e * ny / l; P.aN.setXYZ(i, F1.rx * u + F1.ux * w, F1.ry * u + F1.uy * w, F1.rz * u + F1.uz * w); }
+          if (ant >= 0) cuad(ant, ant + 1, o, o + 1); ant = o;
+        }
+      }
+      for (const k in P) P[k].needsUpdate = true; pGeo.index.needsUpdate = true; pGeo.setDrawRange(0, m); pta.n = n; pta.m = m;
+      pU.uLar.value = x.sFin - x.sPuerta; pU.uSg.value = -L; sector(x.s0, pU.uCol.value); placePuerta();
+    }
+    const ensuciar = (x) => { for (const C of chunks) if (C.c !== null && (C.c + 1) * CHUNK * DS >= x.s0 - DS && C.c * CHUNK * DS <= x.sFin + DS && !pta.sucios.includes(C)) pta.sucios.push(C); };
+    function sacarPuerta() { const x = pta.ex; pta.ex = null; pta.ab = 0; pta.cierra = false; pMesh.visible = pMirr.visible = false; if (x) ensuciar(x); }
+    function cuadroPuerta(dt, s, p, v, d) {
+      const x = track.exit || null;
+      if (x && x !== pta.ex) { if (pta.ex) sacarPuerta(); pta.ex = x; pta.ab = 0; pta.cierra = false; armarPuerta(x); ensuciar(x); }
+      if (pta.ex && !x) pta.cierra = true;
+      if (pta.sucios.length) { const C = pta.sucios.shift(); if (C.c !== null) buildChunk(C, C.c); }      // las paredes de esos tramos, de a uno por cuadro
+      if (!pta.ex) return;
+      if (pta.cierra) { pta.ab -= dt / 0.7; if (pta.ab <= 0) { sacarPuerta(); return; } } else if (!pta.sucios.length && (pta.ab > 0 || x.s0 - s < Math.max(110, 2.6 * v))) pta.ab = Math.min(1, pta.ab + dt / 1.1);      // si quedó lejos, se abre recién cuando se la puede ver
+      const a = pta.ab, c = track.exitD(s), en = c === c && Math.abs(d - c) < 2 ? 1 : 0; pU.uAb.value = a * a * (3 - 2 * a); pU.uP.value = p; pU.uVe.value += (en - pU.uVe.value) * ease(dt, 0.15); pMesh.visible = true; pMirr.visible = a > 0.5;
+    }
+
+    // ---------- ramales (pista-ramales.md): bifurcaciones y empalmes ----------
+    // La cinta de siempre no se toca: del lado del ramal se le apoya otra encima (piso), con el mismo material del asfalto, y sus paredes. Entre las
+    // dos calzadas, la isleta; su punta es una proa: una aleta de vidrio oscuro con el filo encendido en ámbar, que nace del piso y se lee de lejos.
+    // Antes, un pórtico con el dibujo de la bifurcación. Todo es luz fija. Se arma de a poco, a más de 1 km, y se muestra recién completo
+    const RNV = 7800, RNW = 3000, RNO = 5200, rams = [], ramMat = mat(roadMk(true)); let ramI = 0;
+    ramMat.polygonOffset = true; ramMat.polygonOffsetFactor = -1; ramMat.polygonOffsetUnits = -2;
+    // tipos de la obra (aT.w): 0 cara oscura (y = cuánto brillo de sector) | 1 aleta (x = m hasta el filo) | 2 trazo de luz (x = lado, y = cuánto ámbar) |
+    // 3 cartel de bifurcación, 4 cartel de salida (x, y = posición en el cartel). aT.z = alto sobre el piso, para el reflejo
+    const obraMat = (mir) => mat({
+      side: THREE.DoubleSide, uniforms: {},
+      vertexShader: `attribute vec3 aN, aC; attribute vec4 aT; attribute float aS; uniform float uS; uniform vec3 uUp; varying vec3 vW, vC; varying vec4 vT; varying float vS, vF;
+        void main(){ vT = aT; vC = aC; vS = aS - uS; vF = 1.0; vec3 p = position; ${mir ? 'p -= uUp * 2.0 * aT.z;' : ''}
+          vec4 w = modelMatrix * vec4(p, 1.0);
+          if (aT.w > 1.5 && aT.w < 2.5) { vec3 V = w.xyz - cameraPosition, n = cross(aN, V); float D = length(V), proa = step(0.85, aT.y), wd = max(mix(0.055, 0.12, proa), D * mix(0.0013, 0.0030, proa)); vF = mix(clamp(0.055 / wd * 2.2, 0.5, 1.0), 1.2, proa); w.xyz += n / max(length(n), 1e-4) * aT.x * wd; }
+          vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: COMMON + ARC + `uniform float uMir; varying vec3 vW, vC; varying vec4 vT; varying float vS, vF;
+        const vec3 LAV = vec3(0.86, 0.82, 0.98), AMB = vec3(1.0, 0.47, 0.13);
+        float seg(vec2 p, vec2 a, vec2 b){ vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
+        void main(){
+          float dist = length(vW - cameraPosition), k = floor(vT.w + 0.5), cerca = mix(0.30, 1.0, smoothstep(3.0, 26.0, dist)); vec3 I = (vW - cameraPosition) / dist, c;
+          ${mir ? 'if (k < 1.5) discard;' : ''}
+          if (k < 0.5) { c = vec3(0.0046, 0.0037, 0.0085) + vC * vT.y; }
+          else if (k < 1.5) c = vec3(0.0030, 0.0024, 0.0052) + AMB * (0.20 * exp(-vT.x * 2.6) + 0.035 * exp(-vT.x * 0.6)) * vT.y * cerca + ngSky(vec3(I.x, abs(I.y), I.z)) * 0.20;
+          else if (k < 2.5) c = mix(LAV, AMB, clamp(vT.y, 0.0, 1.0)) * 1.7 * vF * cerca * (1.0 - 0.35 * abs(vT.x));
+          else {
+            vec2 p = vT.xy; float px = max(fwidth(p.x), fwidth(p.y)), w = max(0.050, px * 0.8), A = k < 3.5 ? 2.0 : 1.35;      // cartel: medio alto = 1
+            vec2 q = abs(p) - vec2(A - 0.10, 0.90); float marco = abs(max(q.x, q.y)), a = 1e3, b = 1e3;
+            if (k < 3.5) {                                       // la pista sigue derecho; el ramal se abre hacia su lado
+              a = min(seg(p, vec2(-0.55, -0.66), vec2(-0.55, 0.62)), min(seg(p, vec2(-0.55, 0.62), vec2(-0.80, 0.34)), seg(p, vec2(-0.55, 0.62), vec2(-0.30, 0.34))));
+              b = min(min(seg(p, vec2(-0.40, -0.42), vec2(-0.12, -0.16)), seg(p, vec2(-0.12, -0.16), vec2(0.50, 0.12))), min(seg(p, vec2(0.50, 0.12), vec2(0.95, 0.52)), min(seg(p, vec2(0.95, 0.52), vec2(0.60, 0.50)), seg(p, vec2(0.95, 0.52), vec2(0.93, 0.17)))));
+            } else b = min(seg(p, vec2(-0.55, -0.50), vec2(0.50, 0.50)), min(seg(p, vec2(0.50, 0.50), vec2(0.02, 0.50)), seg(p, vec2(0.50, 0.50), vec2(0.50, 0.02))));
+            c = vec3(0.0032, 0.0026, 0.0056) + LAV * 0.55 * (1.0 - smoothstep(0.022, 0.022 + px * 1.5, marco));
+            c += LAV * (1.15 * (1.0 - smoothstep(w, w + px * 1.5, a)) + 0.06 * exp(-a * 6.0)) + AMB * (1.75 * (1.0 - smoothstep(w * 1.15, w * 1.15 + px * 1.5, b)) + 0.10 * exp(-b * 5.0));
+            c *= mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
+          }
+          ${mir ? 'c *= (0.05 + 0.55 * min(uMir, 1.2)) * exp(-vT.z * 0.16) * (1.0 - smoothstep(200.0, 420.0, dist));' : ''}
+          float n = max(ngFog(dist), 1.0 - ngArc(vS));
+          gl_FragColor = vec4(${mir ? 'c * (1.0 - n)' : 'mix(c, ngSky(I), n)'}, 1.0); }`,
+    });
+    const oMat = obraMat(false), oMatM = enPiso(obraMat(true));
+    for (let i = 0; i < 2; i++) {
+      const geo = (n, at) => { const g = new THREE.BufferGeometry(); for (const [k, z] of at) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * z), z)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(n * 6), 1)); g.setDrawRange(0, 0); return g; };
+      const piso = new THREE.Mesh(geo(RNV, [['position', 3], ['aT', 4], ['aR', 3], ['aU', 3], ['aK', 2], ['aB', 2], ['aC', 3], ['aS', 1], ['aE', 4], ['aG', 4]]), ramMat);
+      const muro = new THREE.Mesh(geo(RNW, [['position', 3], ['aT', 2], ['aC', 3], ['aU', 3], ['aS', 1]]), wallMat);
+      const oGeo = geo(RNO, [['position', 3], ['aN', 3], ['aC', 3], ['aT', 4], ['aS', 1]]), obra = new THREE.Mesh(oGeo, oMat), espe = new THREE.Mesh(oGeo, oMatM), g = new THREE.Group();
+      for (const m of [piso, muro, obra, espe]) { m.frustumCulled = false; g.add(m); }
+      piso.renderOrder = -14.9; obra.renderOrder = -13; espe.renderOrder = -14.5; g.visible = false; scene.add(g);
+      rams.push({ r: null, listo: false, it: null, g, piso, muro, obra, espe, x: 0, y: 0, z: 0, pts: [] });
+    }
+    const placeRam = (S) => S.g.position.set(S.x - ox, S.y - oy, S.z - oz);
+    const enRamal = (s, m) => { for (const S of rams) if (S.r && s > S.r.sAbre - m && s < S.r.sFin + m) return true; return false; };
+    function cutPts(n, pts) {                                    // torres que quedarían arriba del ramal
+      const r = 17 + 0.5 * Math.hypot(tw.w[n], tw.l[n]);
+      for (const p of pts) { const dx = p[0] - tw.x[n], dz = p[2] - tw.z[n]; if (dx * dx + dz * dz < r * r) { const lim = p[1] - 32; if (tw.H[n] > lim) tw.H[n] = lim < 12 ? 0 : lim; } }
+    }
+    function* armarRamal(S) {
+      const r = S.r, L = r.lado, C = COR2, s0 = r.sAbre, f = F1, col = new THREE.Color();
+      track.frame(s0, f); S.x = f.px; S.y = f.py; S.z = f.pz; S.pts.length = 0; const base = Math.floor(s0 / (CHUNK * DS)) * CHUNK * DS;
+      const P = S.piso.geometry, M = S.muro.geometry, O = S.obra.geometry, p = P.attributes, m = M.attributes, o = O.attributes, ip = P.index.array, im = M.index.array, io = O.index.array;
+      let np = 0, nm = 0, no = 0, qp = 0, qm = 0, qo = 0, cuenta = 0; const T = [0, 0, 0];
+      const fila = (s) => { track.frame(s, f); sector(s, col); };      // deja el marco de la sección en f
+      const pto = (d, h) => { const y = secY(fila.s, d) + h; T[0] = f.px - S.x + f.rx * d + f.ux * y; T[1] = f.py - S.y + f.ry * d + f.uy * y; T[2] = f.pz - S.z + f.rz * d + f.uz * y; return T; };
+      const ir = (s) => { fila.s = s; fila(s); };
+      const vO = (d, h, k, x, y, n) => { pto(d, h); o.position.setXYZ(no, T[0], T[1], T[2]); if (n) o.aN.setXYZ(no, n[0], n[1], n[2]); else o.aN.setXYZ(no, 0, 0, 0); o.aC.setXYZ(no, col.r, col.g, col.b); o.aT.setXYZW(no, x, y, h, k); o.aS.setX(no, fila.s); return no++; };
+      const cO = (a, b, c, d) => { io[qo++] = a; io[qo++] = b; io[qo++] = c; io[qo++] = b; io[qo++] = d; io[qo++] = c; };
+      const vM = (d, y) => { pto(d, y); m.position.setXYZ(nm, T[0], T[1], T[2]); m.aT.setXY(nm, fila.s - base, y); m.aC.setXYZ(nm, col.r, col.g, col.b); m.aU.setXYZ(nm, f.ux, f.uy, f.uz); m.aS.setX(nm, fila.s); return nm++; };
+      const eps = 0.02, cor = (s) => track.corridors(s, C), ab = Math.abs;
+      cor(r.sNariz + eps); const inN = ab(C.pIn); cor(r.sCola - eps); const inC = ab(C.pIn);
+      // piso: una franja de w columnas entre a0 y a1, con sus líneas
+      const franja = (sa, sb, w, f1) => {
+        const ka = Math.round(sa / DS), kb = Math.round(sb / DS); let ant = -1;
+        return { ka, kb, paso: (k) => {
+          const s = clamp(k * DS, sa + eps, sb - eps); ir(s); cor(s); const q = f1(s, k), hw = hwAt(s), bw = bowlAt(s), kp = track.kap(k), i0 = np;
+          for (let j = 0; j < w; j++) {
+            const a = q.a0 + (q.a1 - q.a0) * j / (w - 1), n = np++; pto(L * a, 0.014); p.position.setXYZ(n, T[0], T[1], T[2]); p.aT.setXYZW(n, s - base, L * a, kp, q.ln); p.aR.setXYZ(n, f.rx, f.ry, f.rz); p.aU.setXYZ(n, f.ux, f.uy, f.uz);
+            p.aK.setXY(n, 0, 0); p.aB.setXY(n, hw, bw); p.aC.setXYZ(n, col.r, col.g, col.b); p.aS.setX(n, s); p.aE.setXYZW(n, q.e[0], q.e[1], q.e[2], q.e[3]); p.aG.setXYZW(n, q.g[0], q.g[1], q.g[2], q.g[3]);
+          }
+          if (ant >= 0) for (let j = 0; j + 1 < w; j++) { const A = ant + j, B = i0 + j; if (L > 0) { ip[qp++] = A; ip[qp++] = A + 1; ip[qp++] = B; ip[qp++] = A + 1; ip[qp++] = B + 1; ip[qp++] = B; } else { ip[qp++] = A; ip[qp++] = B; ip[qp++] = A + 1; ip[qp++] = A + 1; ip[qp++] = B; ip[qp++] = B + 1; } }
+          ant = i0;
+        } };
+      };
+      const cuna = (u, x, luz = 1) => (s, k) => {                        // u(s): 0 lejos de la isleta, 1 en la punta; x = borde de adentro del ramal ahí
+        const hw = hwAt(s), wall = ab(L > 0 ? C.r : C.l), pav = ab(L > 0 ? C.pr : C.pl), t = clamp(u(s), 0, 1), v = hw - 0.12;
+        return { a0: hw - 0.34, a1: wall, ln: track.line ? track.line(k) || 0 : 0, e: [-1, pav, -(hw + RUN), wall], g: [v, v + t * (x + 0.12 - v), 1 - sstep(0, 0.2, t), t * t * luz] };
+      };
+      const F = [
+        franja(r.sAbre, r.sNariz, 8, cuna((s) => 1 - (r.sNariz - s) / 80, inN)), franja(r.sCola, r.sFin, 8, cuna((s) => 1 - (s - r.sCola) / 55, inC, 0.12)),      // al reincorporarse no hay peligro de frente: apenas un resto de luz
+        franja(r.sNariz, r.sCola, 3, (s, k) => { const hw = hwAt(s), w = ab(L > 0 ? C.r : C.l); return { a0: hw - 0.34, a1: w, ln: track.line ? track.line(k) || 0 : 0, e: [-1, hw, -(hw + RUN), w], g: [-99, -99, 0, 0] }; }),
+        franja(r.sNariz, r.sCola, 8, (s, k) => { const l = track.ramalLine(k), a = ab(C.pIn), b = ab(C.pOut); return { a0: ab(C.wIn), a1: ab(C.wOut), ln: l === l ? l : L * (a + b) / 2, e: [a, b, ab(C.wIn), ab(C.wOut)], g: [-99, a + 0.12, 0, 0] }; }),
+      ];
+      for (const q of F) for (let k = q.ka; k <= q.kb; k++) { q.paso(k); if (++cuenta % 45 === 0) yield; }
+      // paredes, canto y vientre de afuera, y la isleta
+      const banda = function* (sa, sb, g) { let am = -1, ao = -1, nM = 0, nO = 0; for (let k = Math.round(sa / DS); k <= Math.round(sb / DS); k++) { const s = clamp(k * DS, sa + eps, sb - eps); ir(s); cor(s); const m0 = nm, o0 = no; g(s);
+        if (am >= 0) { for (let j = 0; j + 1 < nM; j += 2) { im[qm++] = am + j; im[qm++] = am + j + 1; im[qm++] = m0 + j; im[qm++] = am + j + 1; im[qm++] = m0 + j + 1; im[qm++] = m0 + j; } for (let j = 0; j + 1 < nO; j++) cO(ao + j, ao + j + 1, o0 + j, o0 + j + 1); }
+        am = m0; ao = o0; nM = nm - m0; nO = no - o0; if (++cuenta % 60 === 0) yield; } };
+      const afuera = (s, d) => { const w = hwAt(s) + RUN; vM(L * d, 0); vM(L * d, WALL_T); if ((s | 0) % 16 === 0) S.pts.push([f.px + f.rx * L * d * 0.6, f.py, f.pz + f.rz * L * d * 0.6]);
+        vO(L * d, 0, 0, 0, 0.05); vO(L * (d + 0.35), 0, 0, 0, 0.09); vO(L * (d + 0.35), -0.48, 0, 0, 0.09); vO(L * Math.min(w, d), -1.2, 0, 0, 0.004); };
+      yield* banda(r.sAbre, r.sNariz, (s) => afuera(s, ab(L > 0 ? C.r : C.l)));
+      yield* banda(r.sNariz, r.sCola, (s) => afuera(s, ab(C.wOut)));
+      yield* banda(r.sCola, r.sFin, (s) => afuera(s, ab(L > 0 ? C.r : C.l)));
+      yield* banda(r.sNariz, r.sCola, (s) => { const a = ab(L > 0 ? C.r : C.l), b = ab(C.wIn); vM(L * a, 0); vM(L * a, WALL_T); vM(L * b, 0); vM(L * b, WALL_T); const i = 0.09; vO(L * (a + i), 0, 0, 0, 0.012); vO(L * (a + i), 1.04, 0, 0, 0.03); vO(L * (b - i), 1.04, 0, 0, 0.03); vO(L * (b - i), 0, 0, 0, 0.012); });      // el bloque va metido un poco: la luz de sus paredes no se pelea con él
+      // trazo de luz por una lista de puntos [s, d, h]
+      const trazo = (Q, am) => { let ant = -1; const X = Q.map((q) => { ir(q[0]); const t = pto(q[1], q[2]); return [t[0], t[1], t[2]]; });
+        Q.forEach((q, i) => { const a = X[Math.max(0, i - 1)], b = X[Math.min(X.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, n = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l]; ir(q[0]); const v = vO(q[1], q[2], 2, -1, am, n); vO(q[1], q[2], 2, 1, am, n); if (ant >= 0) cO(ant, ant + 1, v, v + 1); ant = v; }); };
+      const tramo = (Q, am) => { for (let i = 0; i + 1 < Q.length; i++) trazo([Q[i], Q[i + 1]], am); };      // con esquinas: cada lado por su cuenta
+      { // la proa
+        const N = 34, Lp = Math.min(64, (r.sCola - r.sNariz) * 0.3), alto = (t) => (t < 11 ? 6.2 * Math.pow(Math.sin(Math.PI / 2 * t / 11), 0.8) : 6.2 - 5.1 * sstep(11, Lp, t)), medio = (s) => { cor(s); return L * (ab(L > 0 ? C.r : C.l) + ab(C.wIn)) / 2; }, Q = []; let ant = -1;
+        for (let i = 0; i <= N; i++) { const t = Lp * Math.pow(i / N, 1.7), s = clamp(r.sNariz + t, r.sNariz + eps, r.sCola - eps), d = medio(s), h = Math.max(alto(t), 0.02); Q.push([s, d, h]); ir(s); const ap = 1 - 0.75 * sstep(16, Lp, t), v = vO(d, h, 1, 0, ap); vO(d, h * 0.5, 1, h * 0.5, ap); vO(d, 0, 1, h, ap); if (ant >= 0) { cO(ant, ant + 1, v, v + 1); cO(ant + 1, ant + 2, v + 1, v + 2); } ant = v; }
+        trazo(Q, 0.9); trazo(Q.slice(0, 16).map((q) => [q[0], q[1], q[2]]), 0.9);
+      }
+      yield;
+      { // la entrada del ramal: un marco liviano sobre su calzada
+        // más atrás que la proa: no le compite
+        const s = r.sNariz + 34; cor(s); const a = L * (ab(C.wIn) + 0.15), b = L * (ab(C.wOut) - 0.1), e = L * 1.6; tramo([[s, a, 1.1], [s, a, 5.2], [s, a + e, 6.6], [s, b - e, 6.6], [s, b, 5.2], [s, b, 1.1]], 0.12);
+      }
+      const portico = (s, a0, a1, h0, h1, k) => {                // cartel colgado de un brazo que sale de la pared del lado del ramal
+        cor(s); const w = ab(L > 0 ? C.r : C.l) + 0.4, A = k === 3 ? 2 : 1.35, y = h1 + 0.5; ir(s); let v = -1;
+        for (const [a, x] of [[a0, -A], [a1, A]]) { const u = vO(L * a, h0, k, x, -1); vO(L * a, h1, k, x, 1); if (v >= 0) cO(v, v + 1, u, u + 1); v = u; }
+        tramo([[s, L * w, 0], [s, L * w, y - 1], [s, L * (w - 1), y], [s, L * a0, y]], 0.05);
+      };
+      const fin = r.sNariz - 25, hA = (s) => hwAt(s);
+      { const s = clamp(r.sAviso, track.firstK * DS + 4, fin); const c = hA(s) * 0.55; portico(s, c - 4.6, c + 4.6, 5.0, 9.6, 3); }
+      if (r.sAbre + 12 - r.sAviso > 90 && r.sAbre + 12 < fin) { const s = r.sAbre + 12, c = hA(s) + 2.2; portico(s, c - 2.4, c + 2.4, 5.2, 8.75, 4); }
+      yield;
+      for (const [g, n] of [[P, qp], [M, qm], [O, qo]]) { for (const k in g.attributes) g.attributes[k].needsUpdate = true; g.index.needsUpdate = true; g.setDrawRange(0, n); yield; }
+      const Q = { end: -1e9, chev: -1e9 }; let ult = null;       // las frenadas del ramal, con sus paredes
+      const zs = r.zonas || []; for (let i = 0; i < zs.length; i++) { const z = zs[i], y = zs[i + 1]; brakeZone(z, Q, y && y.grade > z.grade && y.sBrake - z.sApex < CHAIN * (z.vApex + y.vIn) / 2 ? y : null, r); yield; }
+      for (let n = 0; n < NT; n++) if (tw.H[n] > 0) cutPts(n, S.pts);
+      S.usa = [np, nm, no, qp, qm, qo];
+    }
+    const COR2 = Object.assign({}, COR);
+    function soltarRamal(S) { S.r = null; S.listo = false; S.it = null; S.g.visible = false; S.pts.length = 0; }
+    function cuadroRamales(s) {
+      if (!track.ramales) return;
+      ramI = Math.max(ramI, track.ramalCount - 16);
+      while (ramI < track.ramalCount) {
+        const r = track.ramal(ramI); if (!r || r.sFin < s - 200) { ramI++; continue; }
+        if (r.sAbre > s + AHEAD * DS) break;
+        const S = rams.find((q) => !q.r) || rams.find((q) => q.r.sFin < s - 60); if (!S) break;
+        soltarRamal(S); S.r = r; S.it = armarRamal(S); ramI++; break;
+      }
+      for (const S of rams) if (S.it && !started) { while (!S.it.next().done); S.it = null; } else if (S.it && S.it.next().done) S.it = null; else continue;
+      for (const S of rams) if (S.r && !S.it && !S.listo) { S.listo = true; placeRam(S); S.g.visible = true; ensuciar({ s0: S.r.sAbre, sFin: S.r.sFin }); }
+      for (const S of rams) if (S.listo) { S.g.visible = S.r.sFin > s - BEHIND * DS; S.espe.visible = U.uMir.value > 0.01; }
+    }
+
+    // La pista se reinició en el lugar (track.gen): no queda nada de lo anterior. Pasa en negro y el auto aparece en el garage cerrado, así que
+    // lo de afuera se rehace de a poco (rehace) mientras se mira el menú
+    let gen = track.gen || 0;
+    function reiniciar() {
+      gen = track.gen || 0; rev = track.rev || 0; rehace = 150;
+      pta.sucios.length = 0; sacarPuerta(); pta.sucios.length = 0;
+      for (const C of chunks) { C.c = null; C.g.visible = false; }
+      cLo = 0; cHi = -1; blocks.fill(null); for (let n = 0; n < NT; n++) { tw.h[n] = tw.H[n] = 0; writeTower(n); }
+      for (const a of arches) a.b = null;
+      signs.n = signs.i = 0; signs.end = signs.chev = -1e9; signMesh.count = 0;
+      for (const q of fils) { q.s0 = 1e9; q.s1 = -1e9; q.m.visible = false; }
+      for (const S of rams) soltarRamal(S); ramI = 0;
     }
 
     let sNow = 0;
     function updateWorld(k, s, dt) {
-      sNow = s; scanTrack();
-      scanSigns();
+      sNow = s; if ((track.gen || 0) !== gen) reiniciar(); else if ((track.rev || 0) !== rev) olvidar(); else if (rehace > 0) rehace--;
+      let tope = rehace > 0 ? 2 : 1e9, topeB = tope;              // piezas nuevas por cuadro
+      scanTrack();
+      scanSigns(); cuadroRamales(s);
       for (const q of fils) { q.m.visible = q.s1 > s - 40 && q.s0 < s + 660; q.r.visible = U.uMir.value > 0.01; }
       archMir.visible = U.uMir.value > 0.01;
       const c0 = Math.floor((k - BEHIND) / CHUNK), c1 = Math.floor((k + AHEAD) / CHUNK);
       for (let c = c0; c <= c1; c++) {
         const C = chunks[mod(c, POOL)];
-        if (C.c === c || c * CHUNK < track.firstK || (c + 1) * CHUNK > track.lastK) continue;
+        if (C.c === c || c * CHUNK < track.firstK || (c + 1) * CHUNK > track.lastK || tope-- <= 0) continue;
         buildChunk(C, c);
       }
       shadeChunks(s);
       const b0 = Math.floor((k - BEHIND) / BLK), b1 = Math.floor((k + AHEAD) / BLK);
       for (let b = b0; b <= b1; b++) {
         const i = mod(b, NB);
-        if (blocks[i] !== b && b * BLK >= track.firstK && (b + 1) * BLK < track.lastK) buildBlock(i, b);
+        if (blocks[i] !== b && b * BLK >= track.firstK && (b + 1) * BLK < track.lastK && (rehace <= 0 || cHi >= Math.floor(track.lastK / CS) && topeB-- > 0)) buildBlock(i, b);      // torres: con la cinta nueva ya completa
       }
       growTowers(dt, k);
       const a0 = Math.floor((k - BEHIND) / ARCH), a1 = Math.floor((k + AHEAD) / ARCH);
       for (let b = a0; b <= a1; b++) { const i = mod(b, NARCH); if (arches[i].b !== b) buildArchAt(i, b); }
       const fa = archMesh.geometry.attributes.iBrake;
-      for (let i = 0; i < NARCH; i++) fa.array[i] = arches[i].b === null ? 0 : arcFade(arches[i].s - s);
+      for (let i = 0; i < NARCH; i++) fa.array[i] = arches[i].b === null || enRamal(arches[i].s, 12) ? 0 : arcFade(arches[i].s - s);
       fa.needsUpdate = true;
     }
 
@@ -4229,12 +5251,107 @@
     let pRoll = 0;
     const LIFT = 0.5 * 1.8 * 1.8, LIFTW = 0.5 * 0.8 * 0.8;      // la carrocería apoya en los ejes y en las ruedas, no en el centro
 
+    const sac = createSacudon();
+    const boxes = createGarage(THREE, scene, mat, enPiso, wallMat, track, sector, U), oC = new THREE.Color();
     // ---------- estado por cuadro ----------
     const spinP = new Float64Array(2);                    // ángulo delantero / trasero del jugador
     const spinT = new Float64Array(MAXC), brk = new Float32Array(MAXC), wasOn = new Uint8Array(MAXC), gens = new Float64Array(MAXC);
     let pBrake = 0, ax = 0, ay = 0, look = 0, gaze = 0, chaseYaw = 0, lastCam = '', tint = false;
     // cámara de menú: órbita lenta; al arrancar, su última pose (en ejes del auto) se funde con la cámara de manejo
-    const ORBIT = 30, BLEND = 0.75, MENU_X = 0.69, mPos = new THREE.Vector3(), mQuat = new THREE.Quaternion(), iQ = new THREE.Quaternion();
+    // cinemática del menú: plano en curso y su reloj; velo = cuánto está tapado el mundo (0..1), por debajo del menú
+    const cine = { k: -1, t: 0, key: '', L: null, on: false, near: 0.4 }, _a = new THREE.Vector3();
+    let bajada = BAJADA.otra;
+    const velo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { uK: { value: 0 }, uM: { value: 0 }, uAbre: { value: 0 }, uAsp: { value: 1.78 }, uT: { value: 0 } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform float uK, uM, uAbre, uAsp, uT; varying vec2 vP;
+        float h1(float n){ return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
+        void main(){
+          float a = uK; vec3 c = vec3(0.0);
+          if (uM > 2.5) a = smoothstep(0.0, 0.05, length(vP * vec2(uAsp, 1.0)) - (1.0 - uK) * 1.12 * length(vec2(uAsp, 1.0)) - 0.02 + 0.07 * uK);      // diafragma
+          else if (uM > 1.5) {                                   // renglones que se pierden, cada uno a su tiempo; lo que queda es ruido muy tenue
+            float n = floor((vP.y * 0.5 + 0.5) * 120.0), r = 0.6 * h1(n) + 0.4 * h1(floor(n / 7.0) + 3.0); a = smoothstep(r - 0.06, r + 0.06, uK * 1.16 - 0.06);
+            float g = h1(floor(gl_FragCoord.x * 0.5) + n * 57.0 + floor(uT * 24.0) * 131.0); c = vec3(0.020, 0.019, 0.023) * g * a;
+          } else if (uM > 0.5) {                                 // cortina: entra desde la izquierda y sale hacia la derecha
+            float x = (vP.x * 0.5 + 0.5) * 0.92 + (vP.y * 0.5 + 0.5) * 0.08, e = (uAbre > 0.5 ? 1.0 - uK : uK) * 1.06 - 0.03, w = smoothstep(e - 0.03, e + 0.03, x); a = uAbre > 0.5 ? w : 1.0 - w;
+          }
+          gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+        }`,
+      depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
+    velo.frustumCulled = velo.visible = false; velo.renderOrder = 908; scene.add(velo);
+    // k = cuánto tapa; m = de qué manera (ver PASO); abre = ya está volviendo
+    const tapar = (k, m, abre) => { const u = velo.material.uniforms; velo.visible = k > 0.001; u.uK.value = k; u.uM.value = m || 0; u.uAbre.value = abre ? 1 : 0; u.uAsp.value = camera.aspect; u.uT.value = (u.uT.value + 0.016) % 100; };
+    // noche: el negro de la puerta de regreso. Tapa todo, menú incluido: sube con el avance adentro del túnel, y tras el reinicio espera un
+    // momento y se levanta despacio, así el menú aparece de a poco
+    const noche = new THREE.Mesh(velo.geometry, new THREE.ShaderMaterial({ uniforms: { uK: { value: 0 } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float uK; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, uK); }',
+      depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
+    noche.frustumCulled = noche.visible = false; noche.renderOrder = 5000; noche.layers.enable(1); scene.add(noche);
+    const anoche = { k: 0, t: -1 };
+    function anochecer(dt, p, nuevo) {
+      if (nuevo) { anoche.t = 0; anoche.k = 1; }
+      if (anoche.t >= 0) { anoche.t += dt; anoche.k = 1 - sstep(0.45, 2.0, anoche.t); if (anoche.t > 2) anoche.t = -1; }
+      else { const w = sstep(0.35, 0.96, p); anoche.k = p >= 0.97 ? 1 : anoche.k + (w - anoche.k) * ease(dt, w > anoche.k ? 0.03 : 0.25); if (anoche.k < 0.002) anoche.k = 0; }
+      noche.material.uniforms.uK.value = anoche.k; noche.visible = anoche.k > 0;
+    }
+    const _c = new THREE.Vector3();
+    // pose de un plano en su parte u (0..1), en ejes del auto
+    function encuadre(q, u, P, Q) {
+      const mix = (o, a, b) => o.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u);
+      mix(_a, q.a0, q.a1);
+      if (q.g) {                                                 // vista de lámina: gira desde la anterior y se queda
+        const e = clamp(u * q.d / 2.8, 0, 1), s = e * e * e * (e * (e * 6 - 15) + 10), g0 = q.de || q.g, y = (g0[0] + (q.g[0] - g0[0]) * s) * Math.PI / 180, p = (g0[1] + (q.g[1] - g0[1]) * s) * Math.PI / 180;
+        P.set(Math.cos(y) * Math.cos(p), Math.sin(p), Math.sin(y) * Math.cos(p)).multiplyScalar(40).add(_a);
+      } else mix(P, q.p0, q.p1);
+      if (q.v) {                                                 // a pulso: el encuadre busca, despacio y sin ritmo
+        const t = cine.t, k = q.v * 0.006 * P.distanceTo(_a);
+        _a.x += k * (Math.sin(t * 0.61) + 0.6 * Math.sin(t * 1.37 + 1)); _a.y += k * 0.6 * (Math.sin(t * 0.83 + 2) + 0.5 * Math.sin(t * 1.91)); _a.z += k * (Math.sin(t * 0.49 + 4) + 0.5 * Math.sin(t * 1.13));
+      }
+      let abre = 1;
+      if (boxes.adentro && !q.g) {                               // en el garage la cámara no sale de la caja: se acerca al auto por la misma línea y abre la lente lo mismo, así el encuadre queda igual
+        const B = boxes.caja, lim = (p, a, lo, hi) => (p > hi ? (hi - a) / (p - a) : p < lo ? (lo - a) / (p - a) : 1);
+        abre = clamp(Math.min(lim(P.x, _a.x, B[0], B[1]), lim(P.y, _a.y, B[2], B[3]), lim(P.z, _a.z, B[4], B[5])), 0.05, 1); P.sub(_a).multiplyScalar(abre).add(_a);
+      }
+      _bm.lookAt(P, _a, _c.set(0, 1, 0)); Q.setFromRotationMatrix(_bm);
+      const fv = (q.f[0] + (q.f[1] - q.f[0]) * u) * Math.PI / 360;
+      return Math.min(2 * Math.atan(Math.tan(fv) / abre) * 180 / Math.PI, 86) * Math.max(1, 1.72 / camera.aspect);
+    }
+    // un paso de la cinemática: deja la cámara en el auto (mPos, mQuat), el campo en mFov, y devuelve cuánto tapa el fundido
+    function plano(dt, tema, hold) {
+      const key = tema + pKit.def.id;
+      if (cine.key !== key || !cine.on) {
+        const b = pKit.geo.body, fresh = !cine.on; if (!b.boundingBox) b.computeBoundingBox();
+        cine.L = PLANOS[tema]({ nose: b.boundingBox.max.x, tail: b.boundingBox.min.x, top: b.boundingBox.max.y, xf: pKit.xf, xr: pKit.xr, zf: pKit.def.zf, zr: pKit.def.zr, eye: EYE.x + SP.x });
+        cine.key = key; cine.k = 0; cine.t = fresh ? 9 : 0; cine.d = 0; cine.on = true; cine.t0 = cine.t;      // la primera vez no hay fundido: ya está
+        cine.L.forEach((q, i) => { if (q.g && i) q.de = cine.L[i - 1].g; });
+      }
+      if (!hold) cine.t += dt;
+      let q = cine.L[cine.k];
+      if (cine.t - cine.t0 > q.d) { cine.k = (cine.k + 1) % cine.L.length; q = cine.L[cine.k]; cine.t = cine.t0 = 0; if (q.g) q.de = cine.L[(cine.k + cine.L.length - 1) % cine.L.length].g; }
+      const u = (cine.t - cine.t0) / q.d, w = PASO[tema];
+      cine.near = boxes.adentro && !q.g ? 0.15 : q.n || 0.15; mFov = encuadre(q, u, mPos, mQuat);
+      if (!w) return tapar(0);
+      const sale = sstep(q.d - w.a, q.d - 0.02, cine.t - cine.t0), entra = 1 - sstep(0.05, w.b, cine.t);
+      tapar(Math.max(sale, entra), w.m, entra > sale);
+    }
+    const menuCam = new THREE.PerspectiveCamera(34, 1.78, 0.1, 100); let menuFijo = false;
+    // ejes de la lámina técnica: contorno del piso, línea de centro y los dos ejes de ruedas, que asoman a los costados
+    const lamina = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0.20, 0.185, 0.24) }));
+    lamina.visible = false; lamina.frustumCulled = false; player.add(lamina);
+    function ejes() {
+      const b = pKit.geo.body.boundingBox || (pKit.geo.body.computeBoundingBox(), pKit.geo.body.boundingBox), x0 = b.min.x - 0.7, x1 = b.max.x + 0.7, z = 1.5, p = [], l = (...q) => p.push(...q);
+      l(x0, 0, -z, x1, 0, -z); l(x1, 0, -z, x1, 0, z); l(x1, 0, z, x0, 0, z); l(x0, 0, z, x0, 0, -z);
+      for (let x = x0 - 0.5; x < x1 + 0.5; x += 0.42) l(x, 0, 0, x + (Math.round((x - x0) / 0.42) % 2 ? 0.08 : 0.30), 0, 0);      // trazo y punto
+      for (const x of [pKit.xf, pKit.xr]) { l(x, 0, -z - 0.35, x, 0, -z + 0.25); l(x, 0, z - 0.25, x, 0, z + 0.35); l(x, 0, 0, x, b.max.y + 0.35, 0); }
+      lamina.geometry.dispose(); lamina.geometry = new THREE.BufferGeometry(); lamina.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    }
+    const muro = createMuro(THREE, renderer, O.msaa), _p1 = new THREE.Vector3(), _q1 = new THREE.Quaternion();
+    muro.pinta = (r) => {
+      if (muro.e > 0) return muro.graba(r, scene, camera, muro.big);      // entrando: el grande ya muestra lo que ve el piloto
+      const i = muro.turno();
+      if (i < 0) muro.vista(r, scene, mPos, mQuat, muro.vf, player, muro.big);
+      else { const f = encuadre(cine.L[i], 0, _p1, _q1); muro.vista(r, scene, _p1, _q1, f, player, muro.chicos[i]); }
+    };
+    const ORBIT = 30, MENU_X = 0.69, mPos = new THREE.Vector3(), mQuat = new THREE.Quaternion(), iQ = new THREE.Quaternion();
     const dive = new THREE.Vector3(); let inside = true;
     let orbit = 0.62, blend = 1, mFov = 42, heavy = 0;
     // cabeza del piloto (filtro casco): cada eje es un resorte con amortiguamiento crítico, así acompaña y nunca rebota
@@ -4320,6 +5437,46 @@
       if (!kits[d.id] || !kits[d.id].rivals) rivalKit(d); else if (!boards.has(d.cabin)) boards.get(d.cabin); else steers[d.cabin.wheel] = buildSteering(THREE, addons.mergeGeometries, d.cabin.wheel);
       return true;
     }
+    // Ensayo: todo lo que puede aparecer manejando se compila y se dibuja una vez, a escondidas, antes de que haga falta (en el negro de la
+    // entrada, en sus quietudes y en el menú). Dibujarlo es lo que cuenta: recién ahí se suben geometrías y texturas y la GPU arma su estado.
+    // El destino es una copia mínima de msRT: con otro formato los programas saldrían distintos y no servirían.
+    const warmRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: O.msaa, resolveDepthBuffer: false });
+    const seen = new WeakMap(), made = new Set(), W = { q: [], m: [], wait: 0, rest: 0, board: null, done: false, dry: 0 }, DRY = 60;
+    const bare = [], rangeW = { start: 0, count: 0 };
+    function tryOut(o) {
+      const v = o.visible, fc = o.frustumCulled, n = o.count, ch = o.children, g = o.geometry, r = g.drawRange, lay = camera.layers.mask;
+      camera.layers.enableAll();                                 // en la lámina técnica la cámara solo ve el auto
+      o.visible = true; o.frustumCulled = false; o.children = bare; if (o.isInstancedMesh && !n) o.count = 1;
+      if (!r.count) { rangeW.count = 3; g.drawRange = rangeW; }
+      try { renderer.render(o, camera); } finally { camera.layers.mask = lay; o.visible = v; o.frustumCulled = fc; o.children = ch; if (o.isInstancedMesh) o.count = n; g.drawRange = r; }
+    }
+    // una tanda: hasta n objetos o ms milisegundos. false = no queda nada
+    function rehearse(display, n, ms) {
+      if (display && W.board !== board) { W.board = board; updateDisplay(0.001, display); W.rest = 0; return true; }      // los relojes, ya dibujados
+      if (!W.q.length) {
+        if (W.rest > 0) { W.rest--; return false; }
+        const look = (o) => {
+          const g = o.geometry, m = o.material; if (!g || !m || Array.isArray(m) || !g.attributes.position) return;
+          const t = g.id + ':' + m.id + ':' + m.version; if (seen.get(o) === t) return;
+          seen.set(o, t); W.q.push(o); const k = m.id + ':' + m.version + (o.isInstancedMesh ? 'i' : ''); if (!made.has(k)) { made.add(k); W.m.push(o); }
+        };
+        for (const g of muro.on || muro.big.rt ? [player, scene, menu3d.root, intro.group, muro.scene] : [player, scene, menu3d.root, intro.group]) g.traverse(look);      // lo de la butaca, primero
+        W.wait = 0; W.done = !W.q.length;
+        if (W.done) { W.rest = 15; return false; }
+      }
+      const t0 = performance.now(), rt = renderer.getRenderTarget(); let i = 0;
+      renderer.setRenderTarget(warmRT);
+      if (W.m.length) {
+        while (W.m.length && i++ < n && performance.now() - t0 < ms) { const o = W.m.shift(), ch = o.children; o.children = bare; try { renderer.compile(o, camera, scene); } finally { o.children = ch; } }
+      } else {
+        const ready = (o) => { const p = renderer.properties.get(o.material).programs; if (p) for (const q of p.values()) if (q.isReady && !q.isReady()) return false; return true; };
+        // compilan en paralelo: el que no está listo espera su turno, sin frenar a nadie
+        for (let k = W.q.length; k > 0 && i < n && performance.now() - t0 < ms; k--) { const o = W.q.shift(); if (W.wait < 240 && !ready(o)) { W.q.push(o); continue; } tryOut(o); i++; }
+        if (!i) W.wait++;
+      }
+      renderer.setRenderTarget(rt);
+      return true;
+    }
     const nameM4 = new THREE.Matrix4();
     const R = { renderer, scene, camera, composer, bloom, options: O };
 
@@ -4346,17 +5503,24 @@
     R.frame = function (dt, f) {
       { // perillas de escena del filtro: se acomodan en un cuarto de segundo, así cambiar de filtro andando no pega un salto
         const z = (LENTES[f.filter] || LENTES.limpio).scene || NADA, k = started ? ease(dt, 0.12) : 1;
-        for (const [u, v] of [[U.uWet, z.wet], [U.uOsc, z.osc], [U.uFino, z.fino], [U.uMir, z.mir], [U.uLaca, z.laca]]) { u.value += ((v || 0) - u.value) * k; if (!v && u.value < 0.004) u.value = 0; }
-        U.uStars.value = O.stars * (z.stars === undefined ? 1 : z.stars);
+        for (const [u, v] of [[U.uWet, z.wet], [U.uOsc, (z.osc || 0) - boxes.cielo], [U.uFino, z.fino], [U.uMir, Math.max(z.mir || 0, 0.85 * boxes.adentro)], [U.uLaca, z.laca]]) { u.value += ((v || 0) - u.value) * k; if (!v && u.value < 0.004) u.value = 0; }
+        U.uStars.value = O.stars * (z.stars === undefined ? 1 : z.stars) * (1 + 1.6 * boxes.cielo);
       }
       dt = clamp(dt || 0, 0, 0.1);
       // calibrar desde el menú: la vidriera sigue de fondo
-      const st = f.car, cam = f.menu && f.menu.screen === 'calib' && lastCam === 'menu' ? 'menu' : f.cam || 'cockpit', s = f.proj.s, d = f.proj.d;
+      // en el negro de la entrada nadie ve el mundo: unos cuadros pasan por el camino de manejo, transición incluida. Si no, el navegador recién
+      // termina de compilar este código en los primeros cuadros de carrera (cuatro tropiezos de ~10 ms)
+      const dry = !!f.intro && intro.I.on && !intro.I.ready && f.intro.tc < 0 && W.dry < DRY;
+      if (dry) W.dry++;
+      const st = f.car, cam = dry ? 'cockpit' : f.menu && f.menu.screen === 'calib' && lastCam === 'menu' ? 'menu' : f.cam || 'cockpit', s = f.proj.s, d = f.proj.d;
       const roll = Math.atan(secS(s, d));                        // trepado a la pared del caño: el auto y la cabeza ruedan con ella, sin temblar
       pRoll = started && Math.abs(roll - pRoll) < 0.4 ? pRoll + (roll - pRoll) * ease(dt, 0.06) : roll;
       const P = pose(s, d, st.psi, pP, pRoll);
       if (!started || Math.abs(P.x - ox) > REBASE || Math.abs(P.y - oy) > REBASE || Math.abs(P.z - oz) > REBASE) rebase(P.x, P.y, P.z);
-      updateWorld(Math.floor(s / DS), s, dt);
+      const nuevo = (track.gen || 0) !== gen, pSal = f.salida ? clamp(f.salida.p || 0, 0, 1) : 0; if (nuevo) { boxes.nueva(); tint = false; }
+      updateWorld(Math.floor(s / DS), s, dt); cuadroPuerta(dt, s, pSal, Math.abs(st.vx || 0), d); anochecer(dt, pSal, nuevo);
+      boxes.cuadro(dt, f.garage || null, s, f.body, f.display ? clamp((f.display.rpm || 0) / (f.display.rpmMax || 1), 0, 1) : 0, ox, oy, oz, Math.abs(st.vx || 0), d);
+      if (boxes.tubo || pSal > 0) { archMir.visible = false; for (const q of fils) q.r.visible = false; }      // adentro del túnel el piso no refleja lo que hay afuera
       started = true;
       U.uS.value = s; U.uUp.value.copy(P.Y); U.uSide.value.copy(P.Z);
 
@@ -4381,35 +5545,63 @@
       const bp = soft(spring(bBody.pitch, fx.bump * clamp(st.bumpPitch || 0, -30, 30), dt, 8) * 0.0012, 0.006);
       const br = soft(spring(bBody.roll, fx.bump * clamp(st.bumpRoll || 0, -30, 30), dt, 8) * 0.0012, 0.006);
       axS += (clamp(axs, -60, 30) - axS) * ease(dt, 1.2);
-      const lift = LIFT * P.kv + LIFTW * P.kl + nod * 0.0013 + soft(bBody.hi[0] * 0.0012 + bBody.lo[0] * 0.0010, 0.010);
+      sac.gain = fx.start; sac.paso(dt, f.garage || null, f.body, f.display ? clamp((f.display.rpm || 0) / (f.display.rpmMax || 1), 0, 1.1) : 0, Math.abs(st.vx || 0), st.engineOn !== false && cam !== 'menu' && !dry);
+      const lift = sac.y + LIFT * P.kv + LIFTW * P.kl + nod * 0.0013 + soft(bBody.hi[0] * 0.0012 + bBody.lo[0] * 0.0010, 0.010);
       player.position.set(P.x - ox + P.Y.x * lift, P.y - oy + P.Y.y * lift, P.z - oz + P.Y.z * lift);
-      player.quaternion.setFromRotationMatrix(_bm.makeBasis(P.X, P.Y, P.Z)).multiply(_q.setFromEuler(_e.set(-ay * 0.00015 + br, 0, ax * 0.00015 + nod * 0.0016 + bp, 'YZX')));
+      player.quaternion.setFromRotationMatrix(_bm.makeBasis(P.X, P.Y, P.Z)).multiply(_q.setFromEuler(_e.set(-ay * 0.00015 + br + sac.roll, 0, ax * 0.00015 + nod * 0.0016 + bp + sac.pitch, 'YZX')));
       const menu = cam === 'menu', seat = cam === 'cockpit';
-      if (lastCam === 'menu' && !menu) blend = 0;                 // mPos y mQuat quedaron del último cuadro del menú
-      blend = menu ? 1 : Math.min(1, blend + dt / BLEND);
+      const tema = TEMA[f.filter] || 'nitida', planos = !!PLANOS[tema];
+      menu3d.tema(tema); intro.tema(tema); R.temaR(tema);
+      if (lastCam === 'menu' && !menu) { blend = 0; bajada = BAJADA[tema] || BAJADA.otra; }      // mPos y mQuat quedaron del último cuadro del menú
+      if (!menu) cine.on = false;
+      blend = menu ? 1 : Math.min(1, blend + dt / bajada.s);
+      const corte = blend < 1 && bajada.corte, antes = !!corte && blend < (corte[0] + corte[1]) / 2;
+      tapar(corte && !bajada.muro ? sstep(0, corte[0], blend) * (1 - sstep(corte[1], corte[2] || 1, blend)) : 0, bajada.m, !antes);
+      muro.on = tema === 'monitores' && menu || blend < 1 && !!bajada.muro;
+      if (muro.on) { muro.e = menu ? 0 : blend * blend * blend * (blend * (blend * 6 - 15) + 10); muro.acomodar(camera.aspect); } else if (muro.big.rt && tema !== 'monitores') muro.suelta();
+      const tecnico = seat && blend < 1 && !!bajada.tecnico; let lejos = 0;      // m que faltan hasta el ojo del piloto
+      // lámina técnica: solo el auto y sus ejes; el mundo vuelve a dibujarse cuando la vista ya entra en la carrocería
+      const solo = menu && tema === 'vectorial' && !intro.I.solid;
       // bajada del menú a la butaca: sube, pasa por encima y entra desde arriba y un poco atrás del piloto, venga de donde venga.
       // Así nunca cruza la carrocería; el habitáculo aparece recién cuando la cámara toca el techo
-      if (seat && blend < 1) {
+      lamina.visible = solo;
+      if (corte) inside = !antes;
+      else if (tecnico) {
+        const g = blend * blend * (3 - 2 * blend), k = Math.pow(1 - g, 3);
+        dive.set(EYE.x + SP.x, EYE.y + SP.y, EYE.z); lejos = dive.distanceTo(mPos) * k; dive.lerp(mPos, k); inside = lejos < 2.4;
+        if (lejos > 7) lamina.visible = true;
+      } else if (seat && blend < 1) {
         const g = blend * blend * blend * (blend * (blend * 6 - 15) + 10), k = 1 - g, a = k * k * k, b = 3 * k * k * g, c = 3 * k * g * g, e = g * g * g, ex = EYE.x + SP.x, ey = EYE.y + SP.y, ez = EYE.z;
         dive.set(a * mPos.x + b * mPos.x * 0.6 + c * (ex - 0.45) + e * ex, a * mPos.y + b * (mPos.y + 1.7) + c * (ey + 1.35) + e * ey, a * mPos.z + b * mPos.z * 0.6 + (c + e) * ez);
         inside = g > 0.5 && dive.y < 1.13;
       } else inside = true;
       const cock = seat && inside;
-      U.uShow.value = menu ? 1 : Math.max(0, 1 - blend * 1.5);
+      U.uShow.value = menu || antes ? VIDRIERA[tema] || 1 : corte ? 0 : Math.max(0, 1 - blend * 1.5);
       setBody(f.body);
+      if (lamina.visible) {
+        if (lamina.userData.k !== pKit) { lamina.userData.k = pKit; ejes(); }
+        for (const o of [player, wheels, menu3d.root, velo, intro.group]) o.traverse((q) => q.layers.enable(1));
+        camera.layers.set(1);
+      } else if (!camera.layers.isEnabled(0)) camera.layers.set(0);
       // en el menú se van armando de a una las que faltan, así cambiar de modelo andando no traba
-      if ((menu || f.menu) && !intro.I.on && ++idle > 20) { idle = 0; prebuild(); }
+      // (y en las quietudes de la entrada, si tocaron antes de que terminara el negro). Con todo armado, se ensaya; si ya arrancó, sigue de a uno
+      {
+        const I = intro.I, hush = I.on && (I.tc > 2.7 && I.tc < 3.4 || I.tc > 4.7 && I.tc < 7.7);
+        if ((menu || f.menu) && (!I.on || hush)) { if (++idle > (hush ? 6 : 20) && prebuild()) idle = 0; else if (idle > 2) rehearse(f.display, 2, 2); } else if (!I.on && !W.done) rehearse(null, 1, 1);
+      }
       dash.visible = cock;
       pMir[0].visible = pMir[1].visible = !cock && cam !== 'tcam' && U.uMir.value > 0.01;
       pTop.visible = !cock; cockpit.visible = cock; pInner.visible = pShell.visible = cock && !!pKit.geo.inner;
+      wheelMat.uniforms.uAcc.value = 0.12 + 0.88 * boxes.tab;     // con el auto apagado, los filos del habitáculo apenas se adivinan
       pMat.uniforms.uAcc.value = cock ? 0.55 : cam === 'tcam' && pKit.def.clase === 'lmp' ? 0.75 : 1.55;     // de cerca, las líneas propias más tenues
       spinner.rotation.z = -(f.wheelRad || 0);
       pBrake += ((st.brake > 0.04 ? 1 : 0) - pBrake) * ease(dt, 0.05);
       pMat.uniforms.uBrake.value = pBrake;
       const wF = (st.vx / WR) * (1 - (st.lockF || 0)), wR = (st.vx / WR) * (1 + 0.5 * (st.spinR || 0));
       spinP[0] = (spinP[0] + wF * dt) % TAU; spinP[1] = (spinP[1] + wR * dt) % TAU;
-      carWheels(0, P, pKit, st.steer || 0, P_COL, spinP[0], spinP[1], wF, wR);
-      pool(0, P, P_COL, 0.55, pBrake);
+      if (cock || boxes.tab < 1) boxes.instrumentos(board, screen);
+      carWheels(0, P, pKit, st.steer || 0, U.uVida.value.x < 1 ? oC.copy(P_COL).multiplyScalar(U.uVida.value.x) : P_COL, spinP[0], spinP[1], wF, wR);
+      pool(0, P, P_COL, 0.55 * U.uVida.value.x, pBrake * U.uVida.value.z - 0.1818 * (1 - U.uVida.value.z));      // -0,18 = ni el rojo de posición
       drive(trails[0], dt, clamp(axs, -40, 20), clamp(st.throttle || 0, 0, 1));
       trail(0, 0, P, st.speed, P_COL);
 
@@ -4433,6 +5625,10 @@
         cT.multiplyScalar(Math.max(1, 0.25 / (0.2126 * cT.r + 0.7152 * cT.g + 0.0722 * cT.b)));      // piso de luz: ninguno se hunde en el fondo
         const gy = 0.2126 * cT.r + 0.7152 * cT.g + 0.0722 * cT.b, ds = 0.26 * sstep(0.10, 0.22, cT.g / Math.max(cT.r, 1e-3));      // el filtro calienta los ámbar: se apagan un poco. El rojo queda entero
         cT.setRGB(cT.r + (gy - cT.r) * ds, cT.g + (gy - cT.g) * ds, cT.b + (gy - cT.b) * ds);
+        if ((menu && planos || antes) && !f.garage || lamina.visible) {                       // cinemática del menú: el auto está solo. Los rivales se apagan antes de llegar y vuelven a prenderse después
+          const lj = lamina.visible ? 0 : sstep(45, 100, Math.abs(c.s - s)); if (lj < 0.02) { trails[i + 1].n = 0; continue; }
+          cT.multiplyScalar(lj);
+        }
         const K = grid.length > 1 ? grid[Math.floor(hash((c.id || 0) * 31 + 7, gen) * grid.length)] : grid[0];      // fija mientras no reaparezca
         c.body = K.def.id;                                 // para el audio: cada carrocería suena distinto
         const om = c.v / WR, q = pose(c.s, c.d, c.psi, pR), up = LIFT * q.kv + LIFTW * q.kl, tx = AX_R + K.def.tail[0], ty = up + K.def.tail[1];
@@ -4468,11 +5664,12 @@
         updateDisplay(dt, f.display);
         player.updateMatrixWorld();
         for (let i = 0; i < 2; i++) cabinU.uIP.value[i].copy(board.lamp[i]).applyMatrix4(board.wheel ? cockpit.matrixWorld : post.matrixWorld);
-        const l = 0.50 + 0.35 * S.led; cabinU.uIC.value.set(board.tint.r * l, board.tint.g * l, board.tint.b * l);
+        const l = (0.50 + 0.35 * S.led) * boxes.tab; cabinU.uIC.value.set(board.tint.r * l, board.tint.g * l, board.tint.b * l);
       }
 
       // --- cámara (solidaria a la terna del auto: su "arriba" es la normal de la pista) ---
-      const fov = menu ? 42 : f.fov || 60, near = cam === 'chase' || menu ? 0.4 : 0.15;
+      if (menu && planos) { plano(dt, tema, intro.I.solid); if (muro.on) { muro.vf = mFov; mFov = muro.FOV; } }
+      const fov = menu ? 42 : f.fov || 60, near = tecnico ? Math.max(0.15, lejos - 7 + 6.1 * sstep(0.08, 0.62, blend)) : menu && planos || antes ? cine.near : cam === 'chase' || menu ? 0.4 : 0.15;
       lens.set(f.filter || 'limpio');
       const casco = lens.id === 'casco' && !menu, neck = !!lens.opt.neck && !menu, inset = !!lens.opt.inset, on3 = f.speedFx !== false && !menu;
       const vu = clamp((st.speed * 3.6 - fx.v0) / (fx.v1 - fx.v0), 0, 1);
@@ -4484,17 +5681,23 @@
       // tirón: acelerando fuerte el campo se abre un poco, frenando se cierra; pega al empezar y afloja si se mantiene
       const tug = 0.4 * ax + 0.6 * (ax - axS);
       spring(pull, on3 ? 2.2 * fx.pull * soft(tug / (tug > 0 ? 12 : 40), 1) : 0, dt, 8);
-      if (menu) mFov = 2 * Math.atan(Math.tan((21 - 2.2 * heavy) * Math.PI / 180) * Math.max(1, 1.72 / camera.aspect)) * 180 / Math.PI;      // 42 grados; algo más en pantallas angostas (16:10: 45)
-      const go = menu ? 0 : blend * blend * blend * (blend * (blend * 6 - 15) + 10);        // 0 = pose del menú, 1 = manejo
-      const vfov = 2 * Math.atan(Math.tan((mFov + (fov + fx.fov * fast + pull[0] - mFov) * go) * Math.PI / 360) * wide) * 180 / Math.PI;
+      if (menu && !planos) mFov = 2 * Math.atan(Math.tan((21 - 2.2 * heavy) * Math.PI / 180) * Math.max(1, 1.72 / camera.aspect)) * 180 / Math.PI;      // 42 grados; algo más en pantallas angostas (16:10: 45)
+      const go = menu || antes ? 0 : corte ? 1 : blend * blend * blend * (blend * (blend * 6 - 15) + 10);        // 0 = pose del menú, 1 = manejo
+      const fIn = fov + fx.fov * fast + pull[0] + boxes.fov, tg = (a) => Math.tan(a * Math.PI / 360);
+      const vfov = 2 * Math.atan((tecnico ? tg(mFov) * Math.pow(tg(fIn) / tg(mFov), blend * blend * (3 - 2 * blend)) : tg(mFov + (fIn - mFov) * go)) * wide) * 180 / Math.PI;
       if (Math.abs(camera.fov - vfov) > 1e-4 || camera.near !== near) { camera.fov = vfov; camera.near = near; camera.updateProjectionMatrix(); }
       // menú: la lista ocupa la izquierda, así que el auto va centrado en el resto (69 % del ancho). Se corre la proyección, no
       // la cámara, y vuelve al centro junto con la transición de arranque. La lente agranda el centro: se descuenta
       let shift = 0;                                             // corrimiento en medios altos de pantalla
       if (go < 1) {
-        const A = camera.aspect, off = MENU_X - 0.5, k = (1 + lens.barrel() * off * off * A * A) / wide;
+        const A = camera.aspect, off = (planos && tema === 'nitida' ? 0.70 : MENU_X) - 0.5, k = (1 + lens.barrel() * off * off * A * A) / wide;
         camera.setViewOffset(A, 1, -off * k * (1 - go) * A, 0, A, 1); shift = 2 * off * k * (1 - go) * A;
       } else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+      if (muro.on) {                                             // la pared se mira con cámara propia: la del menú, que queda donde estaba al arrancar
+        const A = camera.aspect, off = 0.228, k = (1 + lens.barrel() * off * off * A * A) / wide, c = muro.cam, m = 1 - muro.e;
+        c.fov = menu ? vfov : c.fov; c.aspect = A; c.updateProjectionMatrix();
+        c.setViewOffset(A, 1, -off * k * m * A, 0, A, 1);        muro.ubicar(dt, 1 / Math.tan(c.fov * Math.PI / 360), cine.t0 + performance.now() / 1000); muro.luz(dt, cine.k);
+      }
       moveHead(dt, neck, casco, st, 9.81 + P.kv * st.vx * st.vx);
       stepCrash(dt, menu ? null : f.hit);
       bloom.strength = O.bloomStrength * (1 + fx.speedBloom * fast) * (lens.opt.bloom || 1);
@@ -4504,7 +5707,10 @@
       above(s + 30, d, 0, _v);
       const rise = ((_v.x + ox - P.x) * P.Y.x + (_v.y + oy - P.y) * P.Y.y + (_v.z + oz - P.z) * P.Y.z) / 30;
       gaze += (clamp(rise * O.gaze, -0.06, 0.13) - gaze) * ease(dt, 0.30);
-      if (menu) {
+      if (menu && planos) {
+        camera.position.copy(mPos).applyQuaternion(player.quaternion).add(player.position);
+        camera.quaternion.copy(player.quaternion).multiply(mQuat);
+      } else if (menu) {
         // elipse de ~9 m alrededor del auto, siguiendo la cinta y sin llegar a las paredes. Sobre el asfalto pasa por encima
         // del alto de los rivales (1,2 m); en el escape, donde no anda nadie, baja
         // después de la entrada se descubre siempre de tres cuartos adelante, sin la línea blanca del borde contra la cámara
@@ -4543,16 +5749,22 @@
         const jolt = spring(shHead, neck ? kick * fx.head : 0, dt, 50);
         const hp = head.pitch[0] + soft(jolt * 0.0056, 0.024) + soft(bHead.y[0] * 0.0014, 0.006), hr = head.roll[0];
         _v.x += hd * (head.x[0] - soft(jolt * 0.0050, 0.020)); _v.y += hd * (head.y[0] + soft(bHead.y[0] * 0.0008, 0.006)); _v.z += hd * head.z[0];
+        _v.x += hd * sac.hx; _v.y += hd * sac.hy;
         _v.x += hd * crash.x; _v.z += hd * crash.z; _v.y -= hd * 0.22 * Math.hypot(crash.x, crash.z);
         camera.position.copy(_v.applyQuaternion(player.quaternion).add(player.position));
-        _cq.setFromEuler(_e.set(pitch + gaze * (seat ? 0.7 : 1) + hd * (hp - crash.x * 1.7), -Math.PI / 2 - look - hd * (head.yaw[0] + crash.yaw), -hd * (hr + crash.z * 1.6), 'YXZ'));
+        _cq.setFromEuler(_e.set(pitch + gaze * (seat ? 0.7 : 1) + 0.030 * boxes.alto + hd * (hp - crash.x * 1.7 + sac.hp), -Math.PI / 2 - look - hd * (head.yaw[0] + crash.yaw), -hd * (hr + crash.z * 1.6 + sac.hr), 'YXZ'));
         camera.quaternion.copy(player.quaternion).multiply(_cq);
       }
       if (!seat && !menu && (crash.x || crash.z || crash.yaw)) {      // cámaras de afuera: acompañan el golpe, menos
         camera.position.addScaledVector(P.X, crash.x * 1.5).addScaledVector(P.Z, crash.z * 1.5);
         camera.rotateX(-crash.x * 0.6); camera.rotateY(-crash.yaw * 0.4); camera.rotateZ(-crash.z * 0.8);
       }
-      if (blend < 1) {                                           // menú -> manejo: baja por arriba del auto hasta su lugar
+      if (antes) {                                               // corte: hasta el negro, el último plano del menú, quieto
+        camera.position.copy(mPos).applyQuaternion(player.quaternion).add(player.position); camera.quaternion.copy(player.quaternion).multiply(mQuat);
+      } else if (tecnico) {
+        camera.position.copy(dive).applyQuaternion(player.quaternion).add(player.position); _cq.copy(camera.quaternion);
+        camera.quaternion.slerpQuaternions(iQ.copy(player.quaternion).multiply(mQuat), _cq, sstep(0.36, 0.96, blend));      // primero se acerca, mirando el auto; recién adentro da vuelta la cabeza
+      } else if (blend < 1 && !corte) {                          // menú -> manejo: baja por arriba del auto hasta su lugar
         if (seat) { _v.copy(dive).applyQuaternion(player.quaternion).add(player.position); camera.position.lerpVectors(_v, camera.position, go * go * go * go); } else {
           _v.copy(mPos).applyQuaternion(player.quaternion).add(player.position).addScaledVector(P.Y, 0.9 * Math.sin(Math.PI * go));
           camera.position.lerpVectors(_v, camera.position, go);
@@ -4571,11 +5783,19 @@
       const fo = lens.u.uFocus.value;
       fo.x += (clamp(0.5 + 0.5 * _v.x, 0.3, 0.7) - fo.x) * ease(dt, 0.12); fo.y += (clamp(0.5 + 0.5 * _v.y, 0.35, 0.75) - fo.y) * ease(dt, 0.12);
       const right = -0.36;                                       // hasta dónde llega el panel de pausa: fijo, igual con cualquier auto y cámara
-      intro.begin(dt, f, prebuild, () => { renderer.compile(scene, camera); menu3d.warm(); });
+      intro.begin(dt, f, () => prebuild() || rehearse(f.display, 12, 8) || W.dry < DRY, () => menu3d.warm());
       menu3d.lend(intro.lending); menu3d.M.pre = intro.I.on && !intro.I.ready; menu3d.M.fire = intro.I.on ? intro.I.lit : -1;
-      menu3d.update(dt, intro.I.on && f.intro ? null : f.menu, camera, vfov, shift, (1 + 0.25 * lens.barrel()) / wide, inset, lens.barrel(), right);
+      // en el menú la lista lleva su propia lente, siempre la misma: el campo de los planos va de 5 a 60 grados y la deformaría en cada corte
+      let mCam = camera, mFv = vfov;
+      if (menu && planos || menuFijo) {
+        const A = camera.aspect, off = MENU_X - 0.5, k = (1 + lens.barrel() * off * off * A * A) / wide, c = muro.on ? muro.cam : camera;
+        menuFijo = menu || menu3d.amount > 0.01 && blend < 1;
+        mCam = menuCam; mFv = menuCam.fov = 2 * Math.atan(Math.tan(17 * Math.PI / 180) * wide) * 180 / Math.PI; menuCam.aspect = A; menuCam.updateProjectionMatrix();
+        menuCam.setViewOffset(A, 1, -off * k * A, 0, A, 1); shift = 2 * off * k * A; menuCam.position.copy(c.position); menuCam.quaternion.copy(c.quaternion);
+      }
+      menu3d.update(dt, intro.I.on && f.intro ? null : f.menu, mCam, mFv, shift, (1 + 0.25 * lens.barrel()) / wide, inset, lens.barrel(), right);
       menu3d.quick(dt, f.menu || f.intro ? null : f.quick, camera, vfov, inset, lens.barrel(), lens.opt.circ);
-      if (intro.I.on) intro.update(dt, f, camera.aspect, menu3d.nameMatrix(camera, nameM4));
+      if (intro.I.on) intro.update(dt, f, camera.aspect, menu3d.nameMatrix(mCam, nameM4));
       const calm = 1 - menu3d.amount;                            // con el menú a la vista: sin estrías ni túnel
       lens.dt = dt; lens.inside = cock; lens.speed = fast * calm; lens.u.uTunnel.value = tunnel * calm;
       lens.u.uSway.value.set(-head.z[0] * 1.6 - head.yaw[0] * 0.8, head.y[0] * 1.5 + head.pitch[0] * 1.2);
@@ -4583,7 +5803,7 @@
       { // recepción: de qué depende la señal en los filtros que la pierden
         const Z = lens.opt; let bad = 0, cut = 0;
         if (Z.gate) {                                            // enlace por microondas: se corta un instante al pasar bajo cada aro
-          let past = 1e9; for (const a of arches) if (a.b !== null && s - a.s > -6) past = Math.min(past, s - a.s);
+          let past = 1e9; for (const a of arches) if (a.b !== null && s - a.s > -6 && !enRamal(a.s, 12)) past = Math.min(past, s - a.s);
           const t = (past + 6) / Math.max(st.speed, 25), k = t / Z.gate; cut = sstep(0, 0.07, t) * (1 - sstep(0.22, 0.55, k));
         }
         if (Z.src === 'lateral') bad = sstep(6, 34, Math.abs(ay));      // en recta entra bien; doblando, la antena deja de apuntar
@@ -4599,8 +5819,12 @@
       lens.u.uTele.value.set(clamp(st.speed * 3.6 / 420, 0, 1), clamp(ay / 40, -1, 1), clamp(st.brake || 0, 0, 1));
       composer.render(dt);
     };
-    R.lens = lens; R.head = head; R.crash = crash; R.menu = menu3d; R.intro = intro;
-    R.drawsMenu = true;                                          // el menú va dentro de la escena (f.menu)
+    R.lens = lens; R.head = head; R.crash = crash; R.menu = menu3d; R.intro = intro; R.cine = cine; R.muro = muro; R.sac = sac; R.boxes = boxes;
+    // tipografía del menú, por familia del filtro activo. nextFont(±1) devuelve el nombre de la que quedó; se guarda en localStorage 'estela.fuentes'
+    let temaR = 'nitida'; R.temaR = (t) => { temaR = t; };
+    R.fonts = () => { letras.traer(temaR); return letras.lista(temaR); };
+    R.nextFont = (dir) => letras.otra(temaR, dir || 1);
+    R.drawsMenu = true;                                         // el menú va dentro de la escena (f.menu)
 
     R.resize();
     return R;
